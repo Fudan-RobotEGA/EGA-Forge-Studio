@@ -23,9 +23,8 @@ type Request struct {
 	Names     []string
 	Release   *Release
 	// Resolve 仅按调用者指定的来源查找历史标签，锁文件只提供版本和校验依据。
-	Resolve               func(tag string) (*Release, error)
-	Force, AllowDowngrade bool
-	All, Recommended      bool
+	Resolve func(tag string) (*Release, error)
+	Force   bool
 }
 
 // State 和 Result 供脚本判断，Status 仅用于显示。
@@ -95,13 +94,8 @@ func (p Project) incompatible(e Entry) string {
 
 // Validate 在访问上游前检查命令参数。
 func (req Request) Validate() error {
-	if req.Operation == "install" {
-		if len(req.Names) == 0 && !req.All && !req.Recommended {
-			return errors.New("请指定 Skill 名称，或使用 --all、--recommended")
-		}
-		if (req.All && req.Recommended) || (len(req.Names) > 0 && (req.All || req.Recommended)) {
-			return errors.New("请在 Skill 名称、--all 和 --recommended 中选择一种安装方式")
-		}
+	if req.Operation == "install" && len(req.Names) == 0 {
+		return errors.New("请指定 Skill 名称")
 	}
 	for _, name := range req.Names {
 		if !validName(name) {
@@ -120,23 +114,13 @@ func (req Request) selection() (map[string]bool, error) {
 		names[name] = true
 	}
 	switch req.Operation {
-	case "list", "remove", "restore":
+	case "list", "remove":
 	case "info", "install", "update":
 		if req.Release == nil {
 			return nil, errors.New("请指定 Skills 仓库版本")
 		}
 	default:
 		return nil, fmt.Errorf("未知操作 %q", req.Operation)
-	}
-	if req.Operation == "install" && (req.All || req.Recommended) {
-		for name, e := range req.Release.Entries {
-			if req.All || (req.Recommended && e.Recommended) {
-				names[name] = true
-			}
-		}
-		if len(names) == 0 {
-			return nil, errors.New("所选仓库版本未设置推荐的 Skill，可用 ega skill list --all 查看全部")
-		}
 	}
 	return names, nil
 }
@@ -158,7 +142,7 @@ func BuildPlan(project Project, req Request) (*Plan, error) {
 	}
 	var root *os.Root
 	if p.CatalogOnly {
-		if req.Release == nil || req.Operation == "remove" || req.Operation == "restore" {
+		if req.Release == nil || req.Operation == "remove" {
 			return nil, errors.New("请使用 --root 指定 Forge 工程")
 		}
 	} else {
@@ -182,7 +166,7 @@ func BuildPlan(project Project, req Request) (*Plan, error) {
 				}
 			}
 		}
-		if req.Operation == "list" || ((req.Operation == "update" || req.Operation == "restore") && len(names) == 0) {
+		if req.Operation == "list" || (req.Operation == "update" && len(names) == 0) {
 			for name := range p.lock.Skills {
 				names[name] = true
 			}
@@ -228,26 +212,17 @@ func (p *Plan) inspect(root *os.Root, row *Row, req Request) error {
 		} else if !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
-		if req.Operation == "remove" || req.Operation == "update" || req.Operation == "restore" {
+		if req.Operation == "remove" || req.Operation == "update" {
 			return errors.New("该 Skill 未通过 EGA 安装")
 		}
 	}
 	modified := managed && current != "" && current != old.SHA256
-	switch req.Operation {
-	case "remove":
+	if req.Operation == "remove" {
 		if modified && !req.Force {
 			return errors.New("本地有修改，请先备份，确认删除可加 --force")
 		}
 		p.schedule(row, req.Operation, current, record{}, nil)
 		return nil
-	case "restore":
-		if current == old.SHA256 {
-			return nil
-		}
-		if modified && !req.Force {
-			return errors.New("本地有修改，请先备份，确认恢复可加 --force")
-		}
-		return p.restore(row, current, old, req)
 	}
 	src := req.Release
 	if src == nil {
@@ -266,12 +241,12 @@ func (p *Plan) inspect(root *os.Root, row *Row, req Request) error {
 	row.Available = &entry
 	if req.Operation == "install" && managed {
 		if current == "" {
-			row.skip("missing", "目录缺失，请使用 ega skill restore 恢复")
+			row.skip("missing", "目录缺失，请使用 ega skill update 补回")
 		}
 		return nil // 重复安装保留已有版本及本地修改。
 	}
 	if reason := p.project.incompatible(entry); reason != "" {
-		if req.Operation == "install" && !req.All && !req.Recommended {
+		if req.Operation == "install" {
 			return errors.New(reason)
 		}
 		row.skip("incompatible", reason)
@@ -289,7 +264,7 @@ func (p *Plan) inspect(root *os.Root, row *Row, req Request) error {
 		return nil
 	}
 	cmp, _ := update.CompareSemver(old.Version, entry.Version)
-	if managed && cmp > 0 && !req.AllowDowngrade {
+	if managed && cmp > 0 {
 		row.skip("newer_installed", "已安装版本较新")
 		return nil
 	}
@@ -308,15 +283,11 @@ func (p *Plan) inspect(root *os.Root, row *Row, req Request) error {
 			return nil
 		}
 		if current == old.SHA256 {
-			switch {
-			case cmp == 0:
+			if cmp == 0 {
 				row.state("up_to_date", "已是最新")
 				return nil
-			case cmp > 0:
-				row.state("downgrade", "将回退版本")
-			default:
-				row.state("update_available", "可更新")
 			}
+			row.state("update_available", "可更新")
 		}
 	}
 	if req.Operation == "install" || req.Operation == "update" {
@@ -350,33 +321,6 @@ func sameSource(old record, src *Release, resolve func(string) (*Release, error)
 	}
 	previous, err := resolve(old.Release)
 	return err == nil && previous.Tag == old.Release && previous.Commit == old.Commit
-}
-
-func (p *Plan) restore(row *Row, current string, old record, req Request) error {
-	if req.Resolve == nil {
-		return errors.New("请指定用于恢复的 Skills 仓库")
-	}
-	src, err := req.Resolve(old.Release)
-	if err != nil {
-		return err
-	}
-	if src.Tag != old.Release || src.Commit != old.Commit {
-		return fmt.Errorf("%s 的提交与锁文件不符，已中止恢复", old.Release)
-	}
-	entry, ok := src.Entries[row.Name]
-	if !ok || entry.Version != old.Version {
-		return errors.New("Skill 版本与锁文件不符")
-	}
-	hash, err := src.inspect(row.Name)
-	if err != nil {
-		return err
-	}
-	if hash != old.SHA256 {
-		return errors.New("Skill 内容与锁文件不符")
-	}
-	row.Available = &entry
-	p.schedule(row, "restore", current, old, src)
-	return nil
 }
 
 // ExplicitConflict 在写入前阻止指定的更新只完成一部分。检查和全量更新可逐项展示原因。

@@ -32,7 +32,6 @@ description = "了解 Forge"
 version = "%s"
 min_cli = "0.6.0"
 min_forge = "0.5.0"
-recommended = true
 [skills.ega-migrate]
 title = "迁移"
 description = "迁移旧版工程"
@@ -87,9 +86,7 @@ func TestSkillOutsideProject(t *testing.T) {
 			t.Fatalf("%v: %s", args, got)
 		}
 	}
-	for _, op := range []string{"remove", "restore"} {
-		skillCLI(t, "", "--root", op, "ega-guide", "--dry-run")
-	}
+	skillCLI(t, "", "--root", "remove", "ega-guide", "--dry-run")
 	for _, op := range []string{"install", "update", "remove"} {
 		skillCLI(t, "", "--root", op, "ega-guide", "--yes")
 	}

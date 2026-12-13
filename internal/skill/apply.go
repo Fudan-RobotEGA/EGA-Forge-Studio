@@ -68,16 +68,12 @@ func (p *Plan) Apply() (result error) {
 		}
 		lock.Skills[c.name] = c.after
 	}
-	// 精确恢复只补回文件，保留原锁文件（包括旧格式、注释及换行）。
-	writeLock := !maps.Equal(lock.Skills, p.lock.Skills)
-	if writeLock {
-		var buf bytes.Buffer
-		if err := toml.NewEncoder(&buf).Encode(lock); err != nil {
-			return err
-		}
-		if err := root.WriteFile(transaction+"/lock", buf.Bytes(), 0644); err != nil {
-			return err
-		}
+	var buf bytes.Buffer
+	if err := toml.NewEncoder(&buf).Encode(lock); err != nil {
+		return err
+	}
+	if err := root.WriteFile(transaction+"/lock", buf.Bytes(), 0644); err != nil {
+		return err
 	}
 	if err := root.MkdirAll(skillsDir, 0755); err != nil {
 		return err
@@ -109,16 +105,14 @@ func (p *Plan) Apply() (result error) {
 		}
 	}
 	// 最后替换锁文件；此前任何一步失败都可从临时目录恢复原来的文件。
-	if writeLock {
-		if err := root.Rename(transaction+"/lock", lockPath); err != nil {
-			return err
-		}
+	if err := root.Rename(transaction+"/lock", lockPath); err != nil {
+		return err
 	}
 	for _, c := range p.changes {
 		r := &p.Rows[c.row]
 		r.PreviousVersion, r.Installed, r.InstalledRelease = r.Installed, c.after.Version, c.after.Release
 		r.Applied = true
-		r.Result = map[string]string{"install": "installed", "update": "updated", "remove": "removed", "restore": "restored"}[r.Action]
+		r.Result = map[string]string{"install": "installed", "update": "updated", "remove": "removed"}[r.Action]
 		if c.after.Version == "" {
 			r.state("not_installed", "未安装")
 		} else {

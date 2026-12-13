@@ -178,27 +178,23 @@ ega sync --force                  # 覆盖同步路径下的本地未提交修�
 
 `ega skill` 等同于 `ega skill list`。在 Forge 工程内默认离线查看安装状态，加 `--all`、`--upstream` 或 `--release` 会同时查询仓库。在工程外默认浏览仓库，也可用 `info` 查看说明、`install --dry-run` 验证内容及最低 CLI 版本，或用 `update --check` 查看仓库中的版本。
 
-比较已安装版本、恢复、卸载（包括预览）或实际写入文件时，请进入 Forge 工程，或用 `--root`、`EGA_ROOT` 指定工程。
+比较已安装版本、卸载（包括预览）或实际写入文件时，请进入 Forge 工程，或用 `--root`、`EGA_ROOT` 指定工程。
 
 ```bash
 ega skill                                 # 工程外浏览可用 Skills，工程内查看安装状态
 ega skill list --all                      # 同时列出仓库中可用的 Skills
 ega skill info ega-guide                  # 查看说明和兼容要求
 ega skill install ega-guide ega-diagnose  # 批量安装，保留已安装项
-ega skill install --recommended           # 安装推荐且兼容的 Skills
-ega skill install --all                   # 安装全部兼容的 Skills
 ega skill update --check                  # 预览全部更新，等同于 update --dry-run
 ega skill update ega-guide                # 更新指定 Skill，省略名称则更新全部
-ega skill restore                         # 按锁文件补回缺失的安装目录，支持指定名称
-ega skill restore ega-guide --force       # 用锁定版本覆盖本地修改
 ega skill remove ega-guide                # 卸载指定 Skill
 ```
 
 - 默认通过 Git 查询私有仓库 `Fudan-RobotEGA/ega-forge-skills` 的最新稳定标签，需要读取权限。离线时可用带稳定标签的本地 Git 仓库，例如 `ega skill install ega-bench --upstream ../ega-forge-skills --release v0.1.0`。官方克隆和子模块通过 `origin` 识别；其他本地来源按实际路径区分，更新时请再次指定原 `--upstream`。
-- `--release` 选择仓库发布版本，单个 Skill 的版本取自 `catalog.toml`。默认只升级，回退请明确指定 `ega skill update ega-guide --release v0.1.0 --allow-downgrade`。全量更新跳过冲突并汇总原因；点名更新遇到冲突时整批取消，返回非零退出码。
-- 建议把 `.agents/skills/` 和 `.agents/ega-skills.lock` 一起提交到业务仓库。`restore` 按每项锁定的标签、提交号、版本与摘要核验内容，保留原锁文件。`update` 则按所选仓库版本补回缺失目录。两者都保留 `egaproject.toml` 和 `AGENTS.md`。
-- 安装、更新、恢复和卸载均支持 `--dry-run` 预览和 `--yes` 确认。自建的同名目录会保留。确认备份后，更新、恢复或卸载可加 `--force` 覆盖本地修改。安装只复制文件，请在使用前审阅 Skill 指令及附带脚本。
-- 脚本可用 `--format json` 或 `--format jsonl`。`preview` 标明预览；每项的 `applied` 表示是否实际写入，`status` 表示安装状态，`result` 区分 `planned`、`unchanged`、`skipped`、`installed`、`updated`、`restored` 和 `removed`，`message` 为中文说明。
+- `--release` 选择仓库发布版本，单个 Skill 的版本取自 `catalog.toml`。`update` 只升级或补回缺失目录，保留已安装的较新版本。全量更新跳过冲突并汇总原因；点名更新遇到冲突时整批取消，返回非零退出码。
+- 建议把 `.agents/skills/` 和 `.agents/ega-skills.lock` 一起提交到业务仓库。锁文件记录来源、标签、提交号、版本与内容摘要。`egaproject.toml` 和 `AGENTS.md` 保持原样。
+- 安装、更新和卸载均支持 `--dry-run` 预览和 `--yes` 确认。自建的同名目录会保留。确认备份后，更新或卸载可加 `--force` 覆盖本地修改。安装只复制文件，请在使用前审阅 Skill 指令及附带脚本。
+- 脚本可用 `--format json` 或 `--format jsonl`。`preview` 标明预览；每项的 `applied` 表示是否实际写入，`status` 表示安装状态，`result` 区分 `planned`、`unchanged`、`skipped`、`installed`、`updated` 和 `removed`，`message` 为中文说明。
 - 旧版工程（0.3.x / 0.4.x）可直接运行 `ega skill install ega-migrate`。正式迁移前先检查并提交 `.agents/` 等工作区改动，再执行 `ega migrate --dry-run`。
 
 ### 5. 使用 Windows 桌面端（EGA-Studio）

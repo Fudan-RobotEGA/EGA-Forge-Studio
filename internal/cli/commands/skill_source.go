@@ -12,7 +12,7 @@ import (
 	"egaforge/studio/internal/skill"
 )
 
-// 一次命令可能恢复多个标签。同一标签只拉取一次，直至所有文件替换完成再清理。
+// 核对旧锁文件来源时可能需要历史标签。同一标签只拉取一次，操作结束后统一清理。
 type skillSource struct {
 	url, repository string
 	tags            []versionTag

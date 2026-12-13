@@ -13,31 +13,19 @@ import (
 func TestSkillPreviewCompatibility(t *testing.T) {
 	r := fixture(t, "0.1.0")
 	e := r.Entries["ega-a"]
-	e.MinCLI, e.Recommended = "99.0.0", true
+	e.MinCLI = "99.0.0"
 	r.Entries["ega-a"] = e
 	p := Project{CLI: "0.6.8"}
 	if _, err := BuildPlan(p, Request{Operation: "install", Names: []string{"ega-a"}, Release: r}); err == nil || !strings.Contains(err.Error(), "需要 CLI") {
 		t.Fatal(err)
 	}
-	plan := mustPlan(t, p, Request{Operation: "install", All: true, Release: r})
-	if plan.HasChanges() || len(plan.Rows) != 2 || plan.Rows[0].State != "incompatible" || plan.Rows[1].Result != "planned" {
-		t.Fatalf("%+v", plan.Rows)
-	}
-	p.Root = t.TempDir()
-	p.Legacy = true
-	e = r.Entries["ega-b"]
-	e.SupportsLegacy = true
-	r.Entries["ega-b"] = e
-	plan = mustPlan(t, p, Request{Operation: "install", All: true, Release: r})
-	if err := plan.Apply(); err != nil {
-		t.Fatal(err)
-	}
-	if plan.Rows[0].Applied || !plan.Rows[1].Applied {
+	plan := mustPlan(t, p, Request{Operation: "list", Release: r})
+	if plan.HasChanges() || len(plan.Rows) != 2 || plan.Rows[0].State != "incompatible" {
 		t.Fatalf("%+v", plan.Rows)
 	}
 }
 
-func TestSkillLegacyLockAndRestore(t *testing.T) {
+func TestSkillLegacyLockUpdate(t *testing.T) {
 	p := Project{Root: t.TempDir()}
 	old := fixture(t, "1.0.0")
 	hash, err := old.inspect("ega-a")
@@ -60,13 +48,6 @@ local = true
 		}
 		return old, nil
 	}
-	plan := mustPlan(t, p, Request{Operation: "restore", Resolve: resolve})
-	if err := plan.Apply(); err != nil {
-		t.Fatal(err)
-	}
-	if b, err := os.ReadFile(filepath.Join(p.Root, lockPath)); err != nil || string(b) != lock {
-		t.Fatal("恢复应保留旧锁文件", err)
-	}
 	newer := fixture(t, "2.0.0")
 	newer.Commit = strings.Repeat("b", 40)
 	req := Request{Operation: "update", Release: newer, Resolve: resolve}
@@ -75,7 +56,7 @@ local = true
 		t.Fatalf("%+v", got.Rows)
 	}
 	old.Commit = strings.Repeat("a", 40)
-	plan = mustPlan(t, p, req)
+	plan := mustPlan(t, p, req)
 	if err := plan.Apply(); err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +65,7 @@ local = true
 	}
 }
 
-func TestSkillInterruptedTransactionAndRestoreDrift(t *testing.T) {
+func TestSkillInterruptedTransaction(t *testing.T) {
 	p := Project{Root: t.TempDir()}
 	r := fixture(t, "1.0.0")
 	plan := mustPlan(t, p, Request{Operation: "install", Names: []string{"ega-a"}, Release: r})
@@ -94,19 +75,6 @@ func TestSkillInterruptedTransactionAndRestoreDrift(t *testing.T) {
 	}
 	if b, err := os.ReadFile(filepath.Join(p.Root, transaction, "old-ega-a", "a.md")); err != nil || string(b) != "backup" {
 		t.Fatal("破坏了已有备份")
-	}
-	p.Root = t.TempDir()
-	plan = mustPlan(t, p, Request{Operation: "install", Names: []string{"ega-a"}, Release: r})
-	if err := plan.Apply(); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.RemoveAll(filepath.Join(p.Root, skillsDir, "ega-a")); err != nil {
-		t.Fatal(err)
-	}
-	write(t, r.dir, "skills/ega-a/a.md", "changed")
-	_, err := BuildPlan(p, Request{Operation: "restore", Force: true, Resolve: func(string) (*Release, error) { return r, nil }})
-	if err == nil || !strings.Contains(err.Error(), "内容与锁文件不符") {
-		t.Fatal(err)
 	}
 }
 
