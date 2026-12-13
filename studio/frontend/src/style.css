@@ -440,6 +440,8 @@ input.baud {
   z-index: 60;
   min-width: 156px;
   max-width: 240px;
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
   padding: 5px;
   background: var(--panel-2);
   border: 1px solid var(--border);
@@ -451,6 +453,10 @@ input.baud {
 }
 
 .menu-popup button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
   text-align: left;
   background: transparent;
   border: none;
@@ -458,6 +464,11 @@ input.baud {
   padding: 5px 9px;
   font-size: 11.5px;
   color: var(--text);
+}
+
+.menu-popup .menu-label {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -468,6 +479,7 @@ input.baud {
 }
 
 .menu-popup .menu-title {
+  flex-shrink: 0;
   padding: 4px 9px 2px;
   font-size: 10px;
   letter-spacing: 0.08em;
@@ -476,16 +488,15 @@ input.baud {
 }
 
 .menu-popup .swatch {
-  display: inline-block;
+  flex: none;
   width: 8px;
   height: 8px;
   border-radius: 2px;
-  margin-right: 7px;
-  vertical-align: middle;
 }
 
 .menu-popup .check {
-  float: right;
+  flex: none;
+  margin-left: auto;
   color: var(--accent);
 }
 

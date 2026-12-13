@@ -10,9 +10,12 @@ func TestMain(m *testing.M) {
 	home, err := os.MkdirTemp("", "ega-studio-test-home-*")
 	if err == nil {
 		_ = os.Setenv("EGA_HOME", home)
-		defer os.RemoveAll(home)
 	}
-	os.Exit(m.Run())
+	code := m.Run()
+	if home != "" {
+		_ = os.RemoveAll(home)
+	}
+	os.Exit(code)
 }
 
 func TestStudioSettingsRoundTripAndDefaults(t *testing.T) {

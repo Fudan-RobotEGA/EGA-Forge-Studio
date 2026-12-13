@@ -259,7 +259,8 @@ onBeforeUnmount(() => {
     <div v-if="moreOpen" class="menu-popup" :style="menuStyle" @click.stop>
       <div class="menu-title">主题</div>
       <button v-for="entry in THEMES" :key="entry.id" @click="pickTheme(entry.id)">
-        <span class="swatch" :style="{ background: THEME_SWATCH[entry.id] }"></span>{{ entry.label }}
+        <span class="swatch" :style="{ background: THEME_SWATCH[entry.id] }"></span>
+        <span class="menu-label">{{ entry.label }}</span>
         <span v-if="theme === entry.id" class="check">✓</span>
       </button>
       <template v-if="recentProjects.length">
@@ -270,7 +271,7 @@ onBeforeUnmount(() => {
           :title="entry.root"
           @click="closeMore(); if (entry.root !== project.root) openRecentProject(entry.root)"
         >
-          {{ entry.name }}
+          <span class="menu-label">{{ entry.name }}</span>
           <span v-if="entry.root === project.root" class="check">✓</span>
         </button>
       </template>

@@ -468,7 +468,8 @@ watch(
   () => [chartView.lineStyle, chartView.windowSeconds] as const,
   () => {
     persistSettings();
-  }
+  },
+  { flush: "sync" }
 );
 
 function pushFireWater(timeUs: number, hostTimeMs: number, parsed: { group: string; values: number[] }): void {
