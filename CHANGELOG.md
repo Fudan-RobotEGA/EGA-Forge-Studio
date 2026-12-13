@@ -2,6 +2,12 @@
 
 本文件记录 EGA-Forge Studio（`EGA-CLI` 与 `EGA-Studio`）的独立发布变更。
 
+## 0.6.9
+
+- 新增 `ega skill` 命令组（`list` / `info` / `install` / `update` / `remove`），用于在 Forge 工程中管理 `.agents/skills/` 下的 AI Agent Skills，并记录版本、标签、提交号与内容摘要至 `.agents/ega-skills.lock`（不改动 `egaproject.toml` 与 `AGENTS.md`）。支持在工程外直接浏览仓库目录与查看详情、在 0.3.x / 0.4.x 旧版工程安装 `ega-migrate`，以及通过 `--upstream` 与 `--release` 使用本地 Git 仓库离线验证；提供 `--dry-run` 预览、`--check` 检查更新、`--yes`、`--force`、`--format json/jsonl` 与原子暂存回滚保护。
+- 统一 CLI 命令行状态输出规范：`ega update`、`ega init`、`ega migrate`、`ega sync`、`ega device`、`ega var`、`ega bench run`、`ega debug record` 与 `ega skill` 的进度、结果、跳过及警告提示统一使用 `[INFO]` / `[OK]` / `[WARN]` / `[SKIP]` 状态标签，并为 `ega update` 与 `ega skill` 联网查询补充进度提示。
+- 新增 `references/ega-forge-skills` 参考子模块及对应 `README.md` 使用说明（源码编译与单元测试不依赖子模块初始化）。
+
 ## 0.6.8
 
 - 统一 EGA-Studio 本地配置、运行状态与 WebView2 缓存目录至 `~/.ega/studio/`（支持 `EGA_HOME` 覆盖）：主题与曲线偏好（原始字节开关、连线方式、时间窗口）原子持久化到 `settings.json`，窗口几何与最近工程列表持久化到 `state.json`（兼容从旧 `window.json` 自动迁移窗口位置与尺寸），WebView2 数据目录迁至 `~/.ega/studio/webview`。
