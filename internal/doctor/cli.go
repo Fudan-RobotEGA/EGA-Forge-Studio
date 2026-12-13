@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"strings"
 	"time"
 
@@ -14,7 +13,7 @@ import (
 // InspectCLI 检查 CMake 实际从 PATH 调用的 ega。Studio 传入空值，单独检查工程门禁。
 func InspectCLI(currentVersion string) (Check, string) {
 	check := Check{Group: "environment", ID: "cli.path", Status: Error}
-	path, err := exec.LookPath("ega")
+	path, err := lookPathInPATH("ega")
 	if err != nil {
 		check.Message, check.Hint = "PATH 中找不到 ega，CMake 将无法调用 CLI", "将 ega 所在目录加入 PATH"
 		return check, ""

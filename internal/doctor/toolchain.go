@@ -3,7 +3,6 @@ package doctor
 import (
 	"context"
 	"fmt"
-	"os/exec"
 	"regexp"
 	"runtime"
 	"strconv"
@@ -93,7 +92,7 @@ func defaultToolchainProbe() toolchainProbe {
 	return toolchainProbe{
 		goos:       runtime.GOOS,
 		goarch:     runtime.GOARCH,
-		lookPath:   exec.LookPath,
+		lookPath:   lookPathInPATH,
 		runVersion: probeToolVersionOutput,
 	}
 }
