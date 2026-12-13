@@ -30,7 +30,7 @@ func fixture(t *testing.T, version string) *Release {
 		write(t, dir, "skills/"+name+"/SKILL.md", "---\nname: "+name+"\ndescription: test\n---\n"+version+"\n")
 	}
 	write(t, dir, "catalog.toml", catalog)
-	r, err := LoadRelease(dir, "v"+version, strings.Repeat("a", 40), false)
+	r, err := LoadRelease(dir, "v"+version, strings.Repeat("a", 40), OfficialRepository)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +131,7 @@ func TestInvalidSourcesAndLock(t *testing.T) {
 		t.Fatal("应拒绝错误的 frontmatter")
 	}
 	write(t, r.dir, "catalog.toml", "catalog_version=1\n[skills.'../outside']\nversion='1.0.0'\ntitle='a'\ndescription='b'")
-	if _, err := LoadRelease(r.dir, r.Tag, r.Commit, false); err == nil {
+	if _, err := LoadRelease(r.dir, r.Tag, r.Commit, OfficialRepository); err == nil {
 		t.Fatal("未拦截非法名称")
 	}
 	write(t, p.Root, lockPath, "lock_version=1\n[skills.'../outside']\nversion='1.0.0'")

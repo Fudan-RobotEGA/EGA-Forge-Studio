@@ -31,7 +31,10 @@ func (p *Plan) Apply() (result error) {
 		return err
 	}
 	if err := root.Mkdir(transaction, 0700); err != nil {
-		return fmt.Errorf("创建 %s 失败，请检查是否有未完成的操作：%w", transaction, err)
+		if errors.Is(err, os.ErrExist) {
+			return fmt.Errorf("检测到未完成的操作 %s。请先确认其他 ega skill 进程已结束，再备份 .agents/，核对 old-* 备份、安装目录和锁文件后移走该临时目录并重试", transaction)
+		}
+		return fmt.Errorf("创建 %s 失败：%w", transaction, err)
 	}
 	var undo []func() error
 	defer func() {
@@ -65,12 +68,16 @@ func (p *Plan) Apply() (result error) {
 		}
 		lock.Skills[c.name] = c.after
 	}
-	var buf bytes.Buffer
-	if err := toml.NewEncoder(&buf).Encode(lock); err != nil {
-		return err
-	}
-	if err := root.WriteFile(transaction+"/lock", buf.Bytes(), 0644); err != nil {
-		return err
+	// 精确恢复只补回文件，保留原锁文件（包括旧格式、注释及换行）。
+	writeLock := !maps.Equal(lock.Skills, p.lock.Skills)
+	if writeLock {
+		var buf bytes.Buffer
+		if err := toml.NewEncoder(&buf).Encode(lock); err != nil {
+			return err
+		}
+		if err := root.WriteFile(transaction+"/lock", buf.Bytes(), 0644); err != nil {
+			return err
+		}
 	}
 	if err := root.MkdirAll(skillsDir, 0755); err != nil {
 		return err
@@ -102,11 +109,27 @@ func (p *Plan) Apply() (result error) {
 		}
 	}
 	// 最后替换锁文件；此前任何一步失败都可从临时目录恢复原来的文件。
-	return root.Rename(transaction+"/lock", lockPath)
+	if writeLock {
+		if err := root.Rename(transaction+"/lock", lockPath); err != nil {
+			return err
+		}
+	}
+	for _, c := range p.changes {
+		r := &p.Rows[c.row]
+		r.PreviousVersion, r.Installed, r.InstalledRelease = r.Installed, c.after.Version, c.after.Release
+		r.Applied = true
+		r.Result = map[string]string{"install": "installed", "update": "updated", "remove": "removed", "restore": "restored"}[r.Action]
+		if c.after.Version == "" {
+			r.state("not_installed", "未安装")
+		} else {
+			r.state("installed", "已安装")
+		}
+	}
+	return nil
 }
 
 func (p *Plan) stage(dest *os.Root, c change) error {
-	src, err := os.OpenRoot(filepath.Join(p.source.dir, "skills", c.name))
+	src, err := os.OpenRoot(filepath.Join(c.source.dir, "skills", c.name))
 	if err != nil {
 		return err
 	}
@@ -124,7 +147,11 @@ func (p *Plan) stage(dest *os.Root, c change) error {
 		if err != nil {
 			return err
 		}
-		return dest.WriteFile(target, data, 0644)
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		return dest.WriteFile(target, data, 0644|info.Mode().Perm()&0111)
 	})
 	if err != nil {
 		return err

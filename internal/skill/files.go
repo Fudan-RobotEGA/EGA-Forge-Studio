@@ -20,11 +20,12 @@ const (
 )
 
 type record struct {
-	Version string `toml:"version"`
-	Release string `toml:"release"`
-	Commit  string `toml:"commit"`
-	SHA256  string `toml:"sha256"`
-	Local   bool   `toml:"local,omitempty"`
+	Version    string `toml:"version"`
+	Release    string `toml:"release"`
+	Commit     string `toml:"commit"`
+	SHA256     string `toml:"sha256"`
+	Repository string `toml:"repository,omitempty"`
+	Local      bool   `toml:"local,omitempty"` // 兼容早期只记录来源类型的锁文件。
 }
 
 type lockFile struct {
@@ -83,7 +84,7 @@ func readLock(root *os.Root) (lockFile, error) {
 	return lock, nil
 }
 
-// treeHash 按相对路径排序；文本统一换行，二进制文件按原始字节校验。
+// treeHash 只校验文件路径和内容；权限在不同平台间有差异。文本统一换行，二进制按原始字节校验。
 func treeHash(root *os.Root, dir string) (string, error) {
 	h := sha256.New()
 	base := filepath.ToSlash(dir)
