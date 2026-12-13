@@ -1,5 +1,5 @@
 // 全局状态与动作：各页面共享，避免层层传递 props。
-import { computed, reactive, ref, shallowRef } from "vue";
+import { computed, reactive, ref } from "vue";
 import {
   backend,
   extra,

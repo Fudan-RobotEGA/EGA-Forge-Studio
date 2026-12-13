@@ -117,19 +117,7 @@ func ParseVariableID(raw string) (uint8, error) {
 
 // ParseVariableValue 按类型解析命令行里的变量值。
 func ParseVariableValue(variableType protocol.VarType, raw string) (any, error) {
-	switch variableType {
-	case protocol.TypeBool:
-		return strconv.ParseBool(strings.TrimSpace(raw))
-	case protocol.TypeFloat32:
-		value, err := strconv.ParseFloat(strings.TrimSpace(raw), 32)
-		return float32(value), err
-	case protocol.TypeInt8, protocol.TypeInt16, protocol.TypeInt32:
-		return strconv.ParseInt(strings.TrimSpace(raw), 10, 32)
-	case protocol.TypeUint8, protocol.TypeUint16, protocol.TypeUint32:
-		return strconv.ParseUint(strings.TrimSpace(raw), 10, 32)
-	default:
-		return nil, errors.New("不支持的变量类型")
-	}
+	return protocol.ParseVarValue(variableType, raw)
 }
 
 // configAsString 读取配置里的字符串字段。

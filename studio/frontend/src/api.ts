@@ -182,7 +182,6 @@ export const backend = {
   variables: () => call<VariableEntry[]>("Variables"),
   readVariable: (id: number) => call<VarRead>("ReadVariable", id),
   writeVariable: (id: number, value: string) => call<void>("WriteVariable", id, value),
-  send: (id: number, encoding: string, payload: string) => call<void>("Send", id, encoding, payload),
   telemetryFields: () => call<string[]>("TelemetryFields"),
   emittedFrames: () => call<number>("EmittedFrames"),
   openProject: () => call<ProjectInfo | null>("OpenProject"),
@@ -222,14 +221,6 @@ export const extra = {
   setDemo: (enabled: boolean) => call<void>("SetDemo", enabled),
   demo: () => call<boolean>("Demo")
 };
-
-export function onMenu(handler: (payload: { page?: string }) => void): () => void {
-  const runtime = (window as unknown as {
-    runtime?: { EventsOn: (name: string, callback: (payload: unknown) => void) => () => void };
-  }).runtime;
-  if (!runtime?.EventsOn) return () => undefined;
-  return runtime.EventsOn("menu", (payload) => handler(payload as { page?: string }));
-}
 
 export function onAppEvent(name: "reload" | "close-requested", handler: () => void): () => void {
   const runtime = (window as unknown as {

@@ -13,6 +13,7 @@ import (
 
 	"egaforge/studio/internal/cli/utils"
 	"egaforge/studio/internal/config"
+	"egaforge/studio/internal/syncrules"
 	"egaforge/studio/internal/update"
 )
 
@@ -324,14 +325,14 @@ func TestLatestStableTagHonorsTimeout(t *testing.T) {
 }
 
 func TestSyncRuleGlobMatching(t *testing.T) {
-	rules, err := compileSyncRules([]string{
+	rules, err := syncrules.Compile([]string{
 		"_egadapter/",
 		"CMakeLists.txt",
 		"config/*.schema.yaml",
 		"scripts/**/*.sh",
 	})
 	if err != nil {
-		t.Fatalf("compileSyncRules 失败: %v", err)
+		t.Fatalf("syncrules.Compile 失败: %v", err)
 	}
 
 	shouldMatch := []string{

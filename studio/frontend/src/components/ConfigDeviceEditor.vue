@@ -450,7 +450,7 @@ const isBoolean = asBoolean;
             <tr><th>名称</th><th>类型</th><th>数量</th><th>单位</th><th>说明</th><th>字节</th><th></th></tr>
           </thead>
           <tbody>
-            <tr v-for="(field, index) in directionFields(direction)" :key="index">
+            <tr v-for="(_, index) in directionFields(direction)" :key="index">
               <td><input :value="asString(fieldMap(direction, index).name)" @change="onFieldName(direction, index, $event)" /></td>
               <td>
                 <select :value="asString(fieldMap(direction, index).type)" @change="onFieldType(direction, index, $event)">

@@ -1,7 +1,6 @@
 package commands
 
 import (
-	"bufio"
 	"errors"
 	"fmt"
 	"io"
@@ -287,16 +286,10 @@ func printMigratePlan(out io.Writer, plan *migrate.Plan) {
 }
 
 func promptToMigrate(plan *migrate.Plan) (bool, error) {
-	if !stdinIsTTY() || !utils.StdoutIsTTY() {
-		return false, errors.New("非交互终端请使用 `ega migrate --yes` 确认迁移。")
-	}
-	fmt.Printf("确认按上述计划将工程迁移到 %s？[y/N] ", plan.TargetVersion)
-	line, err := bufio.NewReader(os.Stdin).ReadString('\n')
-	if err != nil && line == "" {
-		return false, nil
-	}
-	answer := strings.TrimSpace(line)
-	return strings.EqualFold(answer, "y") || strings.EqualFold(answer, "yes"), nil
+	return confirmAction(
+		fmt.Sprintf("确认按上述计划将工程迁移到 %s？[y/N] ", plan.TargetVersion),
+		"非交互终端请使用 `ega migrate --yes` 确认迁移。",
+	)
 }
 
 func isGitWorkTree(root string) bool {

@@ -109,11 +109,6 @@ func mainTemplate(root string) ([]byte, error) {
 	return contents, nil
 }
 
-// ScaffoldProject 使用默认生成目录补齐缺失的 app 模板文件。
-func ScaffoldProject(root string) ([]string, error) {
-	return scaffoldProject(&Config{Root: root})
-}
-
 // generatedPrefix 返回由应用源文件引用本目标头文件时的路径前缀。
 func generatedPrefix(cfg *Config, source string) (string, error) {
 	dir := GeneratedDir(cfg)

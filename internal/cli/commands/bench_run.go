@@ -92,7 +92,7 @@ func newBenchRunCommand(settings *utils.Options) *cobra.Command {
 			}
 			defer func() { _ = link.Close() }()
 
-			interactive := stdinIsTerminal()
+			interactive := utils.StdinIsTTY()
 			experiment := bench.NewExperiment(baseDir, scenario, schema, time.Now())
 			failures := 0
 			recordIndex := 0
@@ -150,7 +150,7 @@ func newBenchRunCommand(settings *utils.Options) *cobra.Command {
 							return analyzeErr
 						}
 						if runReports {
-							if err := bench.WriteRunReport(dir, analysis); err != nil {
+							if err := bench.WriteReport(dir, analysis); err != nil {
 								return err
 							}
 						}
@@ -260,14 +260,6 @@ func scenarioPath(cfg *config.Config, value string) (string, error) {
 		filepath.Join(cfg.Root, bench.ScenarioDirName))
 }
 
-func stdinIsTerminal() bool {
-	info, err := os.Stdin.Stat()
-	if err != nil {
-		return false
-	}
-	return info.Mode()&os.ModeCharDevice != 0
-}
-
 func printScenarioPlan(scenario bench.Scenario, schema daq.Schema, baseDir, baselinePath string) {
 	fmt.Printf("场景 %s\n", scenario.Name)
 	if scenario.Notes != "" {
@@ -364,7 +356,7 @@ func describeProfile(profile *daq.Profile) string {
 
 func printRecordSummary(index int, dir string, meta daq.CaptureMeta, analysis bench.Analysis) {
 	fmt.Printf("  #%02d 样本 %d，%.2f 秒，%.1f Hz，丢块 %d，overrun %d，判定 %s\n",
-		index, analysis.Samples(), durationOf(analysis), analysis.RateHz(),
+		index, analysis.Samples(), analysis.Duration(), analysis.RateHz(),
 		meta.MissingFrames, meta.Overruns, verdictSummary(analysis))
 	fmt.Printf("       %s\n", dir)
 }

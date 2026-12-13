@@ -121,7 +121,7 @@ const diagnostics = computed(() => [
             </tr>
           </tbody>
         </table>
-        <div class="form-row wrap">
+        <div class="form-row">
           <span class="muted">遥测字段：</span>
           <span v-for="field in debugInfo?.telemetryFields ?? []" :key="field" class="field-chip">{{ field }}</span>
           <span v-if="(debugInfo?.telemetryFields ?? []).length === 0" class="muted">未配置</span>

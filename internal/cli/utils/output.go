@@ -12,6 +12,15 @@ import (
 // varTypeNames 与固件 VarEntry 的类型编码顺序一致。
 var varTypeNames = [...]string{"bool", "int8", "uint8", "int16", "uint16", "int32", "uint32", "float32"}
 
+// StdinIsTTY 判断标准输入是否连接到终端。
+func StdinIsTTY() bool {
+	info, err := os.Stdin.Stat()
+	if err != nil {
+		return false
+	}
+	return info.Mode()&os.ModeCharDevice != 0
+}
+
 // StdoutIsTTY 判断标准输出是否连接到终端。
 func StdoutIsTTY() bool {
 	info, err := os.Stdout.Stat()

@@ -465,7 +465,7 @@ func printInspect(format, dir string, meta daq.CaptureMeta,
 				rows = append(rows, []string{
 					fmt.Sprintf("%.4f", float64(sample.TimeUS)/1e6),
 					fmt.Sprintf("%.3f", sample.Command),
-					fmt.Sprintf("%.2f", rpmOf(float64(sample.VelocityRadS))),
+					fmt.Sprintf("%.2f", bench.RPM(float64(sample.VelocityRadS))),
 					fmt.Sprintf("%.3f", sample.Feedback),
 					fmt.Sprintf("0x%04x", sample.State),
 				})
@@ -573,7 +573,7 @@ func printAnalysis(format string, analysis bench.Analysis) error {
 			Schema:   analysis.Schema,
 			Kind:     analysis.Kind,
 			Samples:  analysis.Samples(),
-			Seconds:  durationOf(analysis),
+			Seconds:  analysis.Duration(),
 			RateHz:   analysis.RateHz(),
 			Static:   analysis.Static,
 			Report:   reportPath,
@@ -587,7 +587,7 @@ func printAnalysis(format string, analysis bench.Analysis) error {
 		}
 		fmt.Printf("schema %s（%s），样本 %d，时长 %.3f 秒，实测 %.1f Hz，%s\n",
 			analysis.Schema, analysis.Kind, analysis.Samples(),
-			durationOf(analysis), analysis.RateHz(), state)
+			analysis.Duration(), analysis.RateHz(), state)
 		intervals := analysis.Intervals()
 		fmt.Printf("采样间隔 均值 %.3f ms，标准差 %.3f ms，P99 %.3f ms，范围 %.3f..%.3f ms\n",
 			intervals.MeanMS, intervals.StdMS, intervals.P99MS,
@@ -669,7 +669,7 @@ func printMotorSections(motor bench.MotorMetrics) {
 		{"反馈在线率", fmt.Sprintf("%.2f%%", motor.Online*100)},
 		{"力矩越限 / 温度越限", fmt.Sprintf("%d / %d", motor.TripEffort, motor.TripThermal)},
 		{"命令未入队", fmt.Sprintf("%d", motor.SendFailed)},
-		{"转速", fmt.Sprintf("%.1f / 峰值 %.1f rpm", rpmOf(motor.SpeedMean), rpmOf(motor.SpeedMax))},
+		{"转速", fmt.Sprintf("%.1f / 峰值 %.1f rpm", bench.RPM(motor.SpeedMean), bench.RPM(motor.SpeedMax))},
 		{"力矩", fmt.Sprintf("%.3f / 峰值 %.3f N·m", motor.TorqueMean, motor.TorqueMax)},
 	}
 	fmt.Println(utils.FormatTable([]string{"电机概况", "数值"}, rows))
@@ -693,7 +693,7 @@ func printMotorSections(motor bench.MotorMetrics) {
 	if entry := motor.Identify; entry != nil {
 		rows = [][]string{
 			{"阶跃力矩", fmt.Sprintf("%.3f N·m", entry.StepTorqueNm)},
-			{"起始 / 稳态转速", fmt.Sprintf("%.1f / %.1f rpm", rpmOf(entry.BaselineSpeed), rpmOf(entry.SteadySpeed))},
+			{"起始 / 稳态转速", fmt.Sprintf("%.1f / %.1f rpm", bench.RPM(entry.BaselineSpeed), bench.RPM(entry.SteadySpeed))},
 			{"死区", fmt.Sprintf("%.0f ms", entry.DeadTimeMS)},
 			{"时间常数 τ", fmt.Sprintf("%.0f ms", entry.TimeConstantS*1000)},
 			{"初始角加速度", fmt.Sprintf("%.1f rad/s^2", entry.InitialAccel)},
@@ -705,7 +705,7 @@ func printMotorSections(motor bench.MotorMetrics) {
 	}
 	if curve := motor.Friction; curve != nil {
 		rows = [][]string{
-			{"速度范围", fmt.Sprintf("%.1f..%.1f rpm", rpmOf(curve.MinSpeed), rpmOf(curve.MaxSpeed))},
+			{"速度范围", fmt.Sprintf("%.1f..%.1f rpm", bench.RPM(curve.MinSpeed), bench.RPM(curve.MaxSpeed))},
 			{"库仑力矩", fmt.Sprintf("%.4f N·m", curve.Coulomb)},
 			{"粘性系数", fmt.Sprintf("%.5f N·m/(rad/s)", curve.Viscous)},
 			{"拟合 R2", fmt.Sprintf("%.3f", curve.FitR2)},
@@ -716,28 +716,12 @@ func printMotorSections(motor bench.MotorMetrics) {
 	if quality := motor.Feedback; quality != nil {
 		rows = [][]string{
 			{"窗口", fmt.Sprintf("%.2f s / %d 样本", quality.WindowS, quality.Samples)},
-			{"平均转速", fmt.Sprintf("%.2f rpm", rpmOf(quality.SpeedMean))},
-			{"转速标准差", fmt.Sprintf("%.3f rpm", rpmOf(quality.SpeedStd))},
-			{"速度台阶", fmt.Sprintf("%.4f rpm", rpmOf(quality.SpeedStep))},
+			{"平均转速", fmt.Sprintf("%.2f rpm", bench.RPM(quality.SpeedMean))},
+			{"转速标准差", fmt.Sprintf("%.3f rpm", bench.RPM(quality.SpeedStd))},
+			{"速度台阶", fmt.Sprintf("%.4f rpm", bench.RPM(quality.SpeedStep))},
 			{"位置噪声", fmt.Sprintf("%.2e rad", quality.PositionStep)},
 			{"平均力矩", fmt.Sprintf("%.4f N·m", quality.TorqueMean)},
 		}
 		fmt.Println(utils.FormatTable([]string{"反馈质量", "数值"}, rows))
 	}
-}
-
-// durationOf 返回与 schema 无关的采集时长。
-func durationOf(analysis bench.Analysis) float64 {
-	if analysis.Motor != nil {
-		return analysis.Motor.Duration
-	}
-	if analysis.Metrics != nil {
-		return analysis.Metrics.Duration
-	}
-	return 0
-}
-
-// rpmOf 把角速度 rad/s 换算成输出轴转速 rpm。
-func rpmOf(radPerSecond float64) float64 {
-	return radPerSecond * 60 / (2 * 3.141592653589793)
 }

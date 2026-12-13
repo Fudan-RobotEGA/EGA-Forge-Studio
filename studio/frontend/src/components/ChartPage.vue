@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
+import { nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import uPlot from "uplot";
 import "uplot/dist/uPlot.min.css";
 import { backend } from "../api";
@@ -13,19 +13,15 @@ import {
   cssVar,
   formatValue,
   framesSentRate,
+  latestSample as latest,
   sampleRate,
   sampleSnapshot,
   sampleVersion,
   setRawBytes,
   showNotice,
-  themeVersion
+  themeVersion,
+  type Sample
 } from "../studio";
-
-interface Sample {
-  t: number;
-  v: Record<string, number>;
-  hit: string[];
-}
 
 interface Readout {
   visible: boolean;
@@ -62,12 +58,6 @@ interface PanState {
 }
 
 let panning: PanState | null = null;
-
-const latest = computed(() => {
-  sampleVersion.value;
-  const store = sampleSnapshot();
-  return store[store.length - 1];
-});
 
 function timestamp(): string {
   const now = new Date();

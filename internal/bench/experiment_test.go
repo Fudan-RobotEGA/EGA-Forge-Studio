@@ -38,7 +38,7 @@ func TestExperimentReportRenders(t *testing.T) {
 			if err != nil {
 				t.Fatalf("分析失败: %v", err)
 			}
-			if err := WriteRunReport(dir, analysis); err != nil {
+			if err := WriteReport(dir, analysis); err != nil {
 				t.Fatalf("写单步报告失败: %v", err)
 			}
 			meta, err := daq.LoadMeta(dir)

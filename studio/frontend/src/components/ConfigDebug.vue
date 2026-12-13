@@ -14,8 +14,8 @@ import {
   TELEMETRY_FIELD_TYPES,
   telemetryBytes,
   typeBytes,
-  type ConfigMap,
-  type ConfigValue
+  UART_PORTS,
+  type ConfigMap
 } from "../configModel";
 
 defineOptions({ name: "ConfigDebug" });
@@ -25,8 +25,6 @@ const props = defineProps<{
   selected: string;
   problems: ConfigProblem[];
 }>();
-
-const UART_PORTS = ["uart1", "uart2", "uart3", "uart5", "uart7", "uart10"];
 
 const newMessage = ref("");
 const newField = ref("");
@@ -77,8 +75,7 @@ function onMessageId(name: string, event: Event): void {
   input.value = hexLabel(value, 2);
 }
 
-function renameMessage(event: Event, input: HTMLInputElement, name: string): void {
-  void event;
+function renameMessage(input: HTMLInputElement, name: string): void {
   const next = input.value.trim();
   if (!next || next === name) {
     input.value = name;
@@ -94,7 +91,7 @@ function renameMessage(event: Event, input: HTMLInputElement, name: string): voi
     input.value = name;
     return;
   }
-  rebuild(messages.value, name, next, messages.value[name]);
+  rebuild(messages.value, name, next);
   input.value = next;
 }
 
@@ -143,8 +140,7 @@ function onFieldDescriptionChange(name: string, event: Event): void {
   setOptional(asMap(fields.value[name]), "description", (event.target as HTMLInputElement).value);
 }
 
-function renameField(event: Event, input: HTMLInputElement, name: string): void {
-  void event;
+function renameField(input: HTMLInputElement, name: string): void {
   const next = input.value.trim();
   if (!next || next === name) {
     input.value = name;
@@ -160,7 +156,7 @@ function renameField(event: Event, input: HTMLInputElement, name: string): void 
     input.value = name;
     return;
   }
-  rebuild(fields.value, name, next, fields.value[name]);
+  rebuild(fields.value, name, next);
   input.value = next;
 }
 
@@ -199,11 +195,10 @@ function moveField(name: string, offset: number): void {
 }
 
 /** rebuild 在原对象上换键，保持界面引用的对象不变。 */
-function rebuild(map: ConfigMap, from: string, to: string, value: ConfigValue): void {
+function rebuild(map: ConfigMap, from: string, to: string): void {
   const entries = Object.entries(map);
   for (const key of Object.keys(map)) delete map[key];
   for (const [key, entry] of entries) map[key === from ? to : key] = entry;
-  void value;
 }
 
 function fieldBytes(name: string): number {
@@ -262,7 +257,7 @@ const isOn = asBoolean;
         </thead>
         <tbody>
           <tr v-for="name in Object.keys(messages)" :key="name">
-            <td><input :value="name" @change="renameMessage($event, $event.target as HTMLInputElement, name)" /></td>
+            <td><input :value="name" @change="renameMessage($event.target as HTMLInputElement, name)" /></td>
             <td class="id-cell"><input :value="messageId(name)" @change="onMessageId(name, $event)" /></td>
             <td class="actions"><button class="icon-button" title="删除消息" @click="removeMessage(name)">✕</button></td>
           </tr>
@@ -286,7 +281,7 @@ const isOn = asBoolean;
         <tbody>
           <tr v-for="(name, index) in fieldNames" :key="name">
             <td class="index">{{ index + 1 }}</td>
-            <td><input :value="name" @change="renameField($event, $event.target as HTMLInputElement, name)" /></td>
+            <td><input :value="name" @change="renameField($event.target as HTMLInputElement, name)" /></td>
             <td>
               <select :value="fieldType(name)" @change="onFieldTypeChange(name, $event)">
                 <option v-for="type in TELEMETRY_FIELD_TYPES" :key="type" :value="type">{{ type }}</option>

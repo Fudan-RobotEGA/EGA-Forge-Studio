@@ -23,8 +23,6 @@ const (
 	CRCSize = 4
 	// MaxPayload 是单帧载荷上限，保证整帧不超过 256 字节。
 	MaxPayload = 236
-	// MaxFrame 是单帧总长度上限，与固件 comm::frame_size 一致。
-	MaxFrame = HeaderSize + MaxPayload + CRCSize
 )
 
 // Type 是帧类型。

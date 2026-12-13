@@ -313,12 +313,6 @@ type ManifestSyncUpdate struct {
 	Managed []string // 替换 [sync].managed（非 nil 时生效）
 }
 
-// UpdateManifestForgeVersion 原地更新 egaproject.toml 中 [forge].version 字段，
-// 保留文件原有注释、排版与换行符。
-func UpdateManifestForgeVersion(root, version string) error {
-	return UpdateManifestAfterSync(root, ManifestSyncUpdate{Version: version})
-}
-
 // UpdateManifestAfterSync 原地更新 egaproject.toml 中由 ega sync 维护的受限字段
 // （[forge].version、可选 [forge].min_cli 与 [sync].managed），保留其余配置与注释。
 func UpdateManifestAfterSync(root string, update ManifestSyncUpdate) error {

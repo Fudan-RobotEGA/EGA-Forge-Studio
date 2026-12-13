@@ -1,12 +1,13 @@
 // Package session 维护一个 Debug 串口会话：连接、收发、事件分发与变量读写。
 //
-// 对应旧 TypeScript 版（已随 _tools/host 删除）的 debug_session.ts，供 GUI 使用；
-// CLI 各命令直接使用 transport，不需要本包。
+// 供 Studio 桌面端使用；CLI 各命令直接使用 transport，不需要本包。
 package session
 
 import (
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -339,7 +340,7 @@ func (s *Session) handleFrame(frame protocol.Frame) {
 			MessageID:  frame.MessageID,
 			Sequence:   frame.Sequence,
 			TimeUS:     frame.TimeUS,
-			PayloadHex: hexString(frame.Payload),
+			PayloadHex: hex.EncodeToString(frame.Payload),
 			Decoded:    decodeFrame(cfg, frame),
 		},
 		Status: s.Status(),
@@ -360,18 +361,17 @@ func (s *Session) emit(event Event) {
 }
 
 func decodeFrame(cfg *config.Config, frame protocol.Frame) Decoded {
-	debug := cfg.Debug()
 	for _, name := range config.LogLevelNames {
 		if id, err := cfg.DebugMessageID(name); err == nil && id == frame.MessageID {
 			level := name
 			if len(level) > 4 {
 				level = level[4:]
 			}
-			return Decoded{Kind: "log", Level: upper(level), Text: trimNul(string(frame.Payload))}
+			return Decoded{Kind: "log", Level: strings.ToUpper(level), Text: trimNul(string(frame.Payload))}
 		}
 	}
 	if id, err := cfg.DebugMessageID("telemetry"); err == nil && id == frame.MessageID {
-		if fields := decodeTelemetry(cfg, frame.Payload); fields != nil {
+		if fields := DecodeTelemetryFields(cfg.TelemetryFields(), frame.Payload); fields != nil {
 			return Decoded{Kind: "telemetry", Fields: fields}
 		}
 	}
@@ -386,6 +386,5 @@ func decodeFrame(cfg *config.Config, frame protocol.Frame) Decoded {
 			}
 		}
 	}
-	_ = debug
 	return Decoded{Kind: "raw"}
 }

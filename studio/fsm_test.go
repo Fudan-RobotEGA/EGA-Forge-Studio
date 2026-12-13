@@ -181,7 +181,7 @@ func TestFsmReferencesProtectIncludesAndKeepUserActions(t *testing.T) {
 	if got.Status != "saved" || got.GenerateError != "" || got.WiringError != "" {
 		t.Fatalf("取消引用失败：%+v", got)
 	}
-	if _, err := os.Stat(config.FsmGeneratedPath(root, "drive")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(root, "app", "generated", "fsm_drive_generated.hpp")); !os.IsNotExist(err) {
 		t.Fatal("生成器应清理无用头文件")
 	}
 	if readFsmTestFile(t, root, "app/fsm/drive_actions.hpp") != custom || readFsmTestFile(t, root, "configs/b.yaml") != other {

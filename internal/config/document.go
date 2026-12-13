@@ -51,15 +51,6 @@ type Edit struct {
 	Value json.RawMessage `json:"value,omitempty"`
 }
 
-// OpenDocument 根据项目根目录的 egaproject.toml 打开目标配置。
-func OpenDocument(root, target string) (*Document, error) {
-	manifest, err := LoadManifest(root)
-	if err != nil {
-		return nil, err
-	}
-	return OpenDocumentFromManifest(manifest, target)
-}
-
 // OpenDocumentFromManifest 使用已经核对过的清单，避免编辑期间再次解析目标映射。
 func OpenDocumentFromManifest(manifest *Manifest, target string) (*Document, error) {
 	if manifest == nil {

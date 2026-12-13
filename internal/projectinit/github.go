@@ -87,22 +87,21 @@ func SameGitHubRepo(left, right string) bool {
 
 // GitHubAuth 保存静默探测到的本机 GitHub 认证凭据。
 type GitHubAuth struct {
-	Token  string
-	Source string // "gh"、"env" 或 "git-credential"
+	Token string
 }
 
 // DetectGitHubAuth 按优先级静默探测本机可用的 GitHub Token（绝不触发交互弹窗）。
 func DetectGitHubAuth(ctx context.Context, dir string) *GitHubAuth {
 	if token := probeGHAuthToken(ctx, dir); token != "" {
-		return &GitHubAuth{Token: token, Source: "gh"}
+		return &GitHubAuth{Token: token}
 	}
 	for _, key := range []string{"GH_TOKEN", "GITHUB_TOKEN"} {
 		if token := strings.TrimSpace(os.Getenv(key)); token != "" {
-			return &GitHubAuth{Token: token, Source: "env"}
+			return &GitHubAuth{Token: token}
 		}
 	}
 	if token := probeGitCredentialToken(ctx, dir); token != "" {
-		return &GitHubAuth{Token: token, Source: "git-credential"}
+		return &GitHubAuth{Token: token}
 	}
 	return nil
 }
@@ -175,7 +174,6 @@ func (c *GitHubClient) httpClient() *http.Client {
 // OrgAccess 描述当前 GitHub 账号对目标组织的访问与成员状态。
 type OrgAccess struct {
 	Login      string
-	Org        string
 	Authorized bool
 	Reason     string
 }
@@ -211,7 +209,6 @@ func (c *GitHubClient) CheckOrgAccess(ctx context.Context, org string) (*OrgAcce
 	}
 	if login == "" {
 		return &OrgAccess{
-			Org:        org,
 			Authorized: false,
 			Reason:     "当前 GitHub 凭据无效或权限不足",
 		}, nil
@@ -233,27 +230,23 @@ func (c *GitHubClient) CheckOrgAccess(ctx context.Context, org string) (*OrgAcce
 		if strings.EqualFold(membership.State, "active") {
 			return &OrgAccess{
 				Login:      login,
-				Org:        org,
 				Authorized: true,
 			}, nil
 		}
 		return &OrgAccess{
 			Login:      login,
-			Org:        org,
 			Authorized: false,
 			Reason:     fmt.Sprintf("账号 %s 在组织 %s 中的成员状态为 %q（需先接受邀请）", login, org, membership.State),
 		}, nil
 	case status == http.StatusNotFound:
 		return &OrgAccess{
 			Login:      login,
-			Org:        org,
 			Authorized: false,
 			Reason:     fmt.Sprintf("账号 %s 不是组织 %s 的成员，或无权访问该组织", login, org),
 		}, nil
 	case status == http.StatusForbidden:
 		return &OrgAccess{
 			Login:      login,
-			Org:        org,
 			Authorized: false,
 			Reason:     fmt.Sprintf("账号 %s 缺少访问组织 %s 的权限：%s", login, org, extractGitHubErrorMessage(body)),
 		}, nil
@@ -267,7 +260,6 @@ type CreatedRepo struct {
 	FullName string `json:"full_name"`
 	HTMLURL  string `json:"html_url"`
 	CloneURL string `json:"clone_url"`
-	SSHURL   string `json:"ssh_url"`
 	Private  bool   `json:"private"`
 }
 

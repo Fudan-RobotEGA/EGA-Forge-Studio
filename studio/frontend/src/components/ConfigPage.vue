@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
-import { configApi, type ConfigDocumentSnapshot, type ConfigEdit, type ConfigProblem } from "../api";
-import { fsmApi } from "../api";
+import { configApi, fsmApi, type ConfigDocumentSnapshot, type ConfigEdit, type ConfigProblem } from "../api";
 import { busy, canEditFsm, editTarget, project, runOperation, showNotice, switchEditTarget } from "../studio";
 import {
   askConfirm,
@@ -70,7 +69,6 @@ const SECTION_HINTS: Record<string, string> = {
   host: "host 对应上位机串口；port 留空表示按设备名自动挑选。",
   devices: "左侧按设备类型添加；右侧概览里点「编辑」改端口、CAN ID 和协议字段。",
   debug: "Debug 消息 ID 在固件里是广播的 1 字节标识，必须唯一；变量表生成 VarTable 读写接口。",
-  variables: "变量会生成 VarTable 读写接口，ID 用于上位机寻址。",
   safety: "对应 safety 段。清空恢复参数即可使用固件默认值。",
   daq: "对应 daq 段。启用采集时需要填齐四项，清空全部字段可移除该段。",
   fsm: "这里列的是这个目标要构建的状态机；状态图本体在 config/fsm/<名字>.md，在「状态机」页编辑。",
@@ -92,7 +90,6 @@ const sectionLeaves = computed<Record<string, { key: string; label: string }[]>>
     { key: "telemetry", label: "遥测字段" },
     { key: "variables", label: "变量表" }
   ],
-  variables: [],
   safety: [],
   daq: [],
   fsm: [],
@@ -146,8 +143,6 @@ function chipList(list: string[]): string[] {
 }
 
 const changedSet = computed(() => new Set<string>(changedSections.value));
-
-const activeLeaves = computed(() => sectionLeaves.value[store.section] ?? []);
 
 const problemsForActive = computed(() => filterProblems(store.problems));
 
@@ -556,7 +551,7 @@ onBeforeUnmount(() => {
           <template v-for="section in treeSections" :key="section">
             <button
               class="tree-item"
-              :class="{ active: isSectionActive(section), parent: true, changed: changedSet.has(section) }"
+              :class="{ active: isSectionActive(section), parent: true }"
               @click="toggleSection(section)"
             >
               <span class="tree-caret" :class="{ open: store.expanded[section] }">{{ sectionLeaves[section]?.length ? "▸" : "" }}</span>
@@ -744,7 +739,6 @@ onBeforeUnmount(() => {
               v-if="store.selected === 'variables'"
               kind="variables"
               :section="store.draft.variables"
-              :selected="''"
               :problems="problemsForActive"
             />
             <ConfigDebug v-else :debug="asMap(store.draft.debug)" :selected="store.selected || 'flags'" :problems="problemsForActive" />
@@ -792,7 +786,7 @@ onBeforeUnmount(() => {
           </div>
 
           <div v-else-if="store.section === 'overrides'" class="config-section">
-            <ConfigRecords kind="overrides" :section="store.draft.overrides" :selected="''" :problems="problemsForActive" />
+            <ConfigRecords kind="overrides" :section="store.draft.overrides" :problems="problemsForActive" />
           </div>
         </section>
 

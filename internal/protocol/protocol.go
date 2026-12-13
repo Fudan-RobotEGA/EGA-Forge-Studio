@@ -1,11 +1,10 @@
 // Package protocol 实现 EGA Debug 二进制帧的编解码。
 //
-// 本实现与旧 TypeScript 版（已随 _tools/host 删除）protocol.ts 逐字节对齐：帧格式为
+// 帧格式为：
 //
 //	魔数 e7 a5 | 消息 ID | 序号 | 载荷长度 | 设备时间(8, LE) | 载荷 | CRC16(LE)
 //
 // CRC 覆盖“消息 ID”到载荷末尾的全部字节，多项式为 0x8408（反射），初值 0xffff。
-// 修改本文件时必须与 TS 实现和 testdata/golden 基线保持一致。
 package protocol
 
 import (
@@ -14,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strconv"
 	"strings"
 )
 
@@ -272,6 +272,24 @@ func encodeVarValue(variableType VarType, value any) ([4]byte, error) {
 		return out, fmt.Errorf("unsupported variable type: %d", variableType)
 	}
 	return out, nil
+}
+
+// ParseVarValue 按变量类型解析字符串形式的变量值。
+func ParseVarValue(variableType VarType, raw string) (any, error) {
+	trimmed := strings.TrimSpace(raw)
+	switch variableType {
+	case TypeBool:
+		return strconv.ParseBool(trimmed)
+	case TypeFloat32:
+		value, err := strconv.ParseFloat(trimmed, 32)
+		return float32(value), err
+	case TypeInt8, TypeInt16, TypeInt32:
+		return strconv.ParseInt(trimmed, 10, 32)
+	case TypeUint8, TypeUint16, TypeUint32:
+		return strconv.ParseUint(trimmed, 10, 32)
+	default:
+		return nil, errors.New("不支持的变量类型")
+	}
 }
 
 func toInt64(value any) (int64, error) {

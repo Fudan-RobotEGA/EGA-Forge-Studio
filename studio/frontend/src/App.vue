@@ -217,7 +217,7 @@ onBeforeUnmount(() => {
         @click="selectPage(page.id)"
       >{{ page.label }}{{ (page.id === "config" && configDirty) || (page.id === "fsm" && fsmDirty) ? "*" : "" }}</button>
       <div class="nav-foot">
-        <button ref="moreButton" class="nav-more" @click.stop="toggleMore">⋯</button>
+        <button class="nav-more" @click.stop="toggleMore">⋯</button>
       </div>
     </nav>
 

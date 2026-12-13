@@ -20,13 +20,10 @@ defineOptions({ name: "ConfigRecords" });
 const props = defineProps<{
   kind: "variables" | "overrides";
   section: ConfigValue | undefined;
-  selected: string;
   problems: ConfigProblem[];
 }>();
 
 const ACCESS_OPTIONS = ["read_only", "read_write"];
-
-const emit = defineEmits<{ select: [name: string] }>();
 
 const newName = ref("");
 
@@ -149,15 +146,10 @@ function addRecord(): void {
     records.value[name] = { id, type: "float32", access: "read_write" };
   }
   newName.value = "";
-  emitSelect(name);
 }
 
 function removeRecord(name: string): void {
   delete records.value[name];
-}
-
-function emitSelect(name: string): void {
-  emit("select", name);
 }
 
 function parseScalar(text: string): ConfigValue {

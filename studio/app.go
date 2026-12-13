@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"math"
 	"os"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -502,61 +501,11 @@ func (a *App) WriteVariable(id int, rawValue string) error {
 	if err != nil {
 		return err
 	}
-	value, err := parseValue(variableType, rawValue)
+	value, err := protocol.ParseVarValue(variableType, rawValue)
 	if err != nil {
 		return fmt.Errorf("变量值无法解析为 %s: %s", entry.Type, rawValue)
 	}
 	return debugSession.WriteVariable(uint8(id), value)
-}
-
-// Send 发送一条原始 Debug 消息。
-func (a *App) Send(id int, encoding string, payload string) error {
-	a.opMu.Lock()
-	defer a.opMu.Unlock()
-	if id < 0 || id > 0xff {
-		return errors.New("消息 ID 必须是 0x00 到 0xff")
-	}
-	debugSession, err := a.requireSession()
-	if err != nil {
-		return err
-	}
-	var data []byte
-	switch encoding {
-	case "text":
-		data = []byte(payload)
-	case "hex":
-		normalized := strings.ReplaceAll(strings.ReplaceAll(payload, " ", ""), "-", "")
-		if len(normalized)%2 != 0 {
-			return errors.New("HEX payload 必须是偶数个十六进制字符")
-		}
-		for index := 0; index < len(normalized); index += 2 {
-			byteValue, err := strconv.ParseUint(normalized[index:index+2], 16, 8)
-			if err != nil {
-				return errors.New("HEX payload 包含非法字符")
-			}
-			data = append(data, byte(byteValue))
-		}
-	default:
-		return errors.New("编码必须是 text 或 hex")
-	}
-	return debugSession.Send(protocol.BuildRaw(uint8(id), data))
-}
-
-func parseValue(variableType protocol.VarType, raw string) (any, error) {
-	trimmed := strings.TrimSpace(raw)
-	switch variableType {
-	case protocol.TypeBool:
-		return strconv.ParseBool(trimmed)
-	case protocol.TypeFloat32:
-		value, err := strconv.ParseFloat(trimmed, 32)
-		return float32(value), err
-	case protocol.TypeInt8, protocol.TypeInt16, protocol.TypeInt32:
-		return strconv.ParseInt(trimmed, 10, 32)
-	case protocol.TypeUint8, protocol.TypeUint16, protocol.TypeUint32:
-		return strconv.ParseUint(trimmed, 10, 32)
-	default:
-		return nil, errors.New("不支持的变量类型")
-	}
 }
 
 // MessageView 是一条 Debug 消息配置。

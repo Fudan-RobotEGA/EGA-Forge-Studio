@@ -1,8 +1,7 @@
 // Package config 负责 YAML 项目配置的加载、校验与代码生成。
 //
-// 兼容性要求：本包必须与旧 TypeScript 版（已随 _tools/host 删除）config/ 的行为一致。
-// 注意 JavaScript 对象的键顺序是插入顺序，Go 的 map 不是——因此这里用
-// 保留文档顺序的 Map 表示 YAML 映射，生成文件的字段顺序才可能与基线逐字节相同。
+// Go 原生 map 不保留键顺序，因此这里用保留文档顺序的 Map 表示 YAML 映射，
+// 确保生成代码的字段顺序稳定可复现。
 package config
 
 import (

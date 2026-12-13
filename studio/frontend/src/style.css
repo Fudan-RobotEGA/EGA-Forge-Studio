@@ -1115,6 +1115,9 @@ input.keyword {
 .config-section-head h2 {
   margin: 0;
   font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .config-section-head h4 {
@@ -1264,7 +1267,6 @@ input.keyword {
   cursor: default;
 }
 
-.config-table tr td .inline,
 .config-field .inline {
   display: flex;
   align-items: center;
@@ -1464,12 +1466,6 @@ button.ghost.tiny {
   font-size: 11px;
   height: 20px;
   color: var(--muted);
-}
-
-.config-section-head h2 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
 }
 
 .config-back {

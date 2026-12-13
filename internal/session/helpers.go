@@ -2,7 +2,6 @@ package session
 
 import (
 	"encoding/binary"
-	"encoding/hex"
 	"math"
 	"strings"
 
@@ -12,11 +11,6 @@ import (
 var telemetrySizes = map[string]int{
 	"int8": 1, "uint8": 1, "int16": 2, "uint16": 2,
 	"int32": 4, "uint32": 4, "float32": 4,
-}
-
-// decodeTelemetry 按配置的字段顺序解码遥测载荷；长度不符时返回 nil（保持原始帧）。
-func decodeTelemetry(cfg *config.Config, payload []byte) []TelemetryValue {
-	return DecodeTelemetryFields(cfg.TelemetryFields(), payload)
 }
 
 // TelemetryPayloadSize 返回字段顺序编码后的载荷字节数；含未知类型时返回 0。
@@ -89,14 +83,6 @@ func normalizeValue(value any) any {
 	}
 }
 
-func hexString(payload []byte) string {
-	return hex.EncodeToString(payload)
-}
-
 func trimNul(text string) string {
 	return strings.TrimRight(text, "\x00\r\n")
-}
-
-func upper(text string) string {
-	return strings.ToUpper(text)
 }

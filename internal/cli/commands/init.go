@@ -37,7 +37,7 @@ func NewInitCommand(settings *utils.Options) *cobra.Command {
 				}
 				run.TargetDir = args[0]
 			}
-			run.interactive = stdinIsTTY() && utils.StdoutIsTTY()
+			run.interactive = utils.StdinIsTTY() && utils.StdoutIsTTY()
 			return runInit(cmd.OutOrStdout(), cmd.InOrStdin(), settings, run)
 		},
 	}

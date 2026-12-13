@@ -276,8 +276,8 @@ func TestUpdateManifestForgeVersionPreservesComments(t *testing.T) {
 	if err := os.WriteFile(ManifestPath(root), []byte(original), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := UpdateManifestForgeVersion(root, "v0.5.0"); err != nil {
-		t.Fatalf("UpdateManifestForgeVersion 失败: %v", err)
+	if err := UpdateManifestAfterSync(root, ManifestSyncUpdate{Version: "v0.5.0"}); err != nil {
+		t.Fatalf("UpdateManifestAfterSync 失败: %v", err)
 	}
 	raw, err := os.ReadFile(ManifestPath(root))
 	if err != nil {

@@ -170,25 +170,24 @@ func listStableTagsWithin(root, url string, timeout time.Duration) ([]versionTag
 	return tags, nil
 }
 
-func stdinIsTTY() bool {
-	info, err := os.Stdin.Stat()
-	if err != nil {
-		return false
+func confirmAction(prompt, nonTTYErr string) (bool, error) {
+	if !utils.StdinIsTTY() || !utils.StdoutIsTTY() {
+		return false, errors.New(nonTTYErr)
 	}
-	return info.Mode()&os.ModeCharDevice != 0
-}
-
-func promptToSync(tag, current string, managedCount int) (bool, error) {
-	if !stdinIsTTY() || !utils.StdoutIsTTY() {
-		return false, errors.New("非交互终端请使用 `ega sync --yes` 确认同步。")
-	}
-	fmt.Printf("将按 %d 条同步规则把项目从 %s 同步到 %s。继续？[y/N] ", managedCount, current, tag)
+	fmt.Print(prompt)
 	line, err := bufio.NewReader(os.Stdin).ReadString('\n')
 	if err != nil && line == "" {
 		return false, nil
 	}
 	answer := strings.TrimSpace(line)
 	return strings.EqualFold(answer, "y") || strings.EqualFold(answer, "yes"), nil
+}
+
+func promptToSync(tag, current string, managedCount int) (bool, error) {
+	return confirmAction(
+		fmt.Sprintf("将按 %d 条同步规则把项目从 %s 同步到 %s。继续？[y/N] ", managedCount, current, tag),
+		"非交互终端请使用 `ega sync --yes` 确认同步。",
+	)
 }
 
 // syncProject 执行基于 egaproject.toml 的同步；所有路径解析严格限定在 manifest.Root 内。
@@ -204,11 +203,11 @@ func syncProject(manifest *config.Manifest, opts syncOptions) error {
 		return fmt.Errorf("无法解析项目根目录 %q: %w", manifest.Root, err)
 	}
 
-	managedRules, err := compileSyncRules(manifest.Sync.Managed)
+	managedRules, err := syncrules.Compile(manifest.Sync.Managed)
 	if err != nil {
 		return fmt.Errorf("%s 中的 [sync].managed 规则无效: %w", config.ManifestFileName, err)
 	}
-	excludeRules, err := compileSyncRules(manifest.Sync.Exclude)
+	excludeRules, err := syncrules.Compile(manifest.Sync.Exclude)
 	if err != nil {
 		return fmt.Errorf("%s 中的 [sync].exclude 规则无效: %w", config.ManifestFileName, err)
 	}
@@ -262,7 +261,7 @@ func syncProject(manifest *config.Manifest, opts syncOptions) error {
 	effectiveManaged := manifest.Sync.Managed
 	if manifestPlan.NextManaged != nil {
 		effectiveManaged = manifestPlan.NextManaged
-		managedRules, err = compileSyncRules(effectiveManaged)
+		managedRules, err = syncrules.Compile(effectiveManaged)
 		if err != nil {
 			return fmt.Errorf("合并上游 [sync].managed 规则无效: %w", err)
 		}
@@ -459,10 +458,6 @@ func fetchUpstreamTagToTemp(url, tag string) (string, error) {
 	}
 	cleanup = false
 	return tempDir, nil
-}
-
-func compileSyncRules(rawRules []string) ([]syncrules.Rule, error) {
-	return syncrules.Compile(rawRules)
 }
 
 func matchesSyncRules(repoRel string, rules []syncrules.Rule) bool {

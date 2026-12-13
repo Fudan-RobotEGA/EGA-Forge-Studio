@@ -17,14 +17,14 @@ func TestScaffoldCreatesOnlyMissingFiles(t *testing.T) {
 		t.Fatalf("写入模板失败: %v", err)
 	}
 
-	created, err := ScaffoldProject(work)
+	created, err := scaffoldProject(&Config{Root: work})
 	if err != nil {
 		t.Fatalf("补齐模板失败: %v", err)
 	}
 	if len(created) != len(scaffoldFiles)+1 {
 		t.Errorf("应创建 %d 个文件，实际 %d", len(scaffoldFiles)+1, len(created))
 	}
-	again, err := ScaffoldProject(work)
+	again, err := scaffoldProject(&Config{Root: work})
 	if err != nil {
 		t.Fatalf("二次补齐失败: %v", err)
 	}
@@ -50,7 +50,7 @@ func TestScaffoldCreatesOnlyMissingFiles(t *testing.T) {
 func TestScaffoldFallsBackToEmbeddedMainTemplate(t *testing.T) {
 	work := t.TempDir()
 
-	created, err := ScaffoldProject(work)
+	created, err := scaffoldProject(&Config{Root: work})
 	if err != nil {
 		t.Fatalf("无磁盘 main.cpp.template 时应回退内置模板，实际报错: %v", err)
 	}
@@ -65,7 +65,7 @@ func TestScaffoldFallsBackToEmbeddedMainTemplate(t *testing.T) {
 		!strings.Contains(string(mainSource), "ega::app::tasks::start()") {
 		t.Errorf("内置 main.cpp 模板内容不符: %q", string(mainSource))
 	}
-	again, err := ScaffoldProject(work)
+	again, err := scaffoldProject(&Config{Root: work})
 	if err != nil {
 		t.Fatalf("二次补齐失败: %v", err)
 	}

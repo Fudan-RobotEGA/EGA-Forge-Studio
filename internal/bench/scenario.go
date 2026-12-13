@@ -626,14 +626,14 @@ func NewHistoryEntry(experiment string, step int, dir string, analysis Analysis,
 		At:         at.UTC().Format(time.RFC3339),
 		Schema:     analysis.Schema,
 		Samples:    analysis.Samples(),
-		Seconds:    durationOf(analysis),
+		Seconds:    analysis.Duration(),
 		RateHz:     analysis.RateHz(),
 		Failed:     analysis.HasFailure(),
 		Values:     Flatten(analysis),
 	}
 }
 
-// AnalyzeRun 分析一次采集并写 analysis.json；单步报告由 WriteRunReport 单独生成。
+// AnalyzeRun 分析一次采集并写 analysis.json；单步报告由 WriteReport 单独生成。
 func AnalyzeRun(dir string) (Analysis, error) {
 	analysis, err := Analyze(dir)
 	if err != nil {
@@ -645,15 +645,13 @@ func AnalyzeRun(dir string) (Analysis, error) {
 	return analysis, nil
 }
 
-// WriteRunReport 写一次采集的 report.html。
-func WriteRunReport(dir string, analysis Analysis) error {
-	return WriteReport(dir, analysis)
-}
-
-// durationOf 返回与 schema 无关的采集时长。
-func durationOf(analysis Analysis) float64 {
-	if analysis.Metrics != nil {
-		return analysis.Metrics.Duration
+// Duration 返回与 schema 无关的采集时长。
+func (a Analysis) Duration() float64 {
+	if a.Motor != nil {
+		return a.Motor.Duration
+	}
+	if a.Metrics != nil {
+		return a.Metrics.Duration
 	}
 	return 0
 }
