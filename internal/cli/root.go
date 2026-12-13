@@ -19,8 +19,8 @@ func Execute(version string) int {
 	root := newRootCommand(settings, version)
 	root.PersistentPreRun = func(cmd *cobra.Command, _ []string) {
 		// 只读命令和 init 的目录预检不触发清理。
-		switch cmd.Name() {
-		case "doctor", "version", "init", "__check-update":
+		switch topLevelCommand(cmd) {
+		case "doctor", "version", "init", "skill", "__check-update":
 			return
 		}
 		update.CleanupOldExecutable()
@@ -34,6 +34,14 @@ func Execute(version string) int {
 	return 0
 }
 
+// 按一级命令区分同名子命令，例如 ega skill update 与 ega update。
+func topLevelCommand(cmd *cobra.Command) string {
+	for cmd.Parent() != nil && cmd.Parent().HasParent() {
+		cmd = cmd.Parent()
+	}
+	return cmd.Name()
+}
+
 // checkForUpdateAfterCommand 在命令正常结束后只读本地缓存输出更新提示，
 // 缓存过期时拉起脱离后台进程异步刷新，前台零阻塞。
 func checkForUpdateAfterCommand(settings *utils.Options, executed *cobra.Command) {
@@ -45,8 +53,8 @@ func checkForUpdateAfterCommand(settings *utils.Options, executed *cobra.Command
 		return
 	}
 	if executed != nil {
-		switch executed.Name() {
-		case "studio", "sync", "update", "migrate", "init", "help", "completion", "doctor", "version", "__check-update":
+		switch topLevelCommand(executed) {
+		case "studio", "sync", "update", "migrate", "skill", "init", "help", "completion", "doctor", "version", "__check-update":
 			return
 		}
 	}
@@ -76,6 +84,7 @@ func newRootCommand(settings *utils.Options, version string) *cobra.Command {
 		commands.NewUpdateCommand(version),
 		commands.NewInitCommand(settings),
 		commands.NewSyncCommand(settings),
+		commands.NewSkillCommand(settings),
 		commands.NewMigrateCommand(settings),
 		commands.NewConfigCommand(settings),
 		commands.NewDeviceCommand(settings),

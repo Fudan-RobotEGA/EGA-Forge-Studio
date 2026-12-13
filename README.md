@@ -7,7 +7,7 @@ EGA-Forge 上位机工具集，包含跨平台命令行工具 **EGA-CLI**（`ega
 
 ## 搭配使用的仓库
 
-在开始使用前，建议先了解 EGA-Forge 生态中的三类仓库关系：
+在开始使用前，建议先了解 EGA-Forge 生态中的仓库关系：
 
 1. **上位机工具仓库（本仓库：`ega-forge-studio`）**  
    提供全局安装的 `ega` 命令行工具与 `ega-studio` 桌面端。日常只需安装一次，即可管理本机上的所有机器人工程。
@@ -15,6 +15,8 @@ EGA-Forge 上位机工具集，包含跨平台命令行工具 **EGA-CLI**（`ega
    战队统一维护的嵌入式固件框架与模板仓库。执行 `ega init` 创建新工程，或执行 `ega sync` 更新底层框架时，工具会自动从该仓库拉取稳定版本，通常无需手动克隆。
 3. **机器人业务工程仓库（你的实际开发仓库）**  
    基于 `EGA-Forge` 创建的具体车辆工程，根目录包含项目清单 `egaproject.toml`。日常的配置编辑、代码生成、固件编译烧录与在线调试都在业务工程目录中完成。
+4. **AI Agent Skills 仓库（`Fudan-RobotEGA/ega-forge-skills`）**
+   提供 EGA 工具使用、工程诊断、旧版迁移和 Bench 实验分析等工作流程。按需安装到工程中，由支持项目级 Skills 的 AI Agent 加载。
 
 ## 安装与更新
 
@@ -172,7 +174,27 @@ ega sync <版本号>                  # 同步指定版本
 ega sync --force                  # 覆盖同步路径下的本地未提交修改
 ```
 
-### 4. 使用 Windows 桌面端（EGA-Studio）
+### 4. 管理工程的 AI Agent Skills（可选）
+
+在工程根目录或子目录运行 `ega skill`，也可以用 `--root` 或 `EGA_ROOT` 指定工程。查看本地状态和卸载都可离线使用。
+
+```bash
+ega skill                                 # 查看已安装的 Skills、缺失目录和本地修改
+ega skill list --all                      # 同时列出仓库中可用的 Skills
+ega skill info ega-guide                  # 查看说明和兼容要求
+ega skill install ega-guide ega-diagnose  # 批量安装
+ega skill update --check                  # 预览全部更新
+ega skill update ega-guide                # 更新指定 Skill，省略名称则更新全部
+ega skill remove ega-guide                # 卸载指定 Skill
+```
+
+- 默认通过 Git 查询 `Fudan-RobotEGA/ega-forge-skills` 最新稳定标签。首次发布前或离线开发时，可使用带有稳定标签的本地 Git 仓库：`ega skill install ega-bench --upstream ../ega-forge-skills --release v0.1.0`。`--release` 选择仓库版本，各 Skill 的版本取自 `catalog.toml`。更新本地来源的 Skill 时请再次指定 `--upstream`。
+- 安装位置为 `.agents/skills/<名称>/`。`.agents/ega-skills.lock` 记录版本、来源类型、标签、提交号及内容摘要。建议把两者一起提交到业务仓库，供团队共享。`egaproject.toml` 和 `AGENTS.md` 保持原样。
+- 安装、更新和卸载都支持 `--dry-run` 预览和 `--yes` 确认。命令支持 `--format json` 和 `--format jsonl`。安装只复制文件，请在使用前审阅 Skill 指令及附带脚本。
+- 同名自建目录会保留。更新会跳过本地有修改的 Skill，补回锁文件中记录但目录缺失的 Skill，并跳过不兼容的版本。确认已备份修改后，可在更新或卸载时加 `--force`。
+- 旧版工程（0.3.x / 0.4.x）可直接运行 `ega skill install ega-migrate`。正式迁移前先检查并提交 `.agents/` 等工作区改动，再执行 `ega migrate --dry-run`。
+
+### 5. 使用 Windows 桌面端（EGA-Studio）
 
 在 Windows 上，进入工程目录直接运行：
 
