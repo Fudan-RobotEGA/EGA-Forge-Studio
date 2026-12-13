@@ -16,14 +16,15 @@
 
 - `cmd/ega/`：CLI 可执行程序入口，保留 `main.Version` 构建参数注入，定位为 Windows / Linux / macOS 三平台通用（产物为 `ega-windows-amd64.exe`、`ega-linux-amd64`、`ega-darwin-arm64`）。
 - `internal/cli/`：Cobra 根命令装配与执行，`commands/` 存放子命令，`utils/` 存放共用辅助逻辑。
-- `internal/{bench,config,daq,protocol,session,transport}/`：CLI 与桌面端共享核心逻辑。
-- `studio/`：Wails 桌面端 Go 代码（`main.App` 绑定与 `//go:embed all:frontend/dist`）及前端 `studio/frontend/`，产物为 `ega-studio.exe`。
-- `*_test.go`：单元测试与被测源码同目录；`testdata/config/` 保存配置错误校验基线。
+- `internal/{bench,cmake,config,daq,doctor,migrate,probe,projectinit,protocol,session,syncrules,transport,update}/`：CLI 与桌面端共享核心逻辑。
+- `studio/`：Wails 桌面端 Go 代码（`main.App` 绑定与 `//go:embed all:frontend/dist`）及前端 `studio/frontend/`，发布产物为 `ega-studio-windows-amd64.exe`。
+- `scripts/`：跨平台安装脚本（`install.ps1` / `install.sh`）、发布前自检与构建脚本（`preflight.ps1` / `preflight.sh`）及正式发布脚本（`release.ps1` / `release.sh`）。
+- `*_test.go`：单元测试与被测源码同目录；`testdata/config/` 保存配置错误校验基线，`testdata/golden/` 保存代码生成快照基线。
 - `references/EGA-Forge/`：跟踪 `EGA-Forge` 仓库 `main` 分支的 Git submodule，仅供开发查阅与手动验证参考（单元测试不得依赖）。
 - `build/`：已跟踪的 `build/appicon.png` 与 `build/windows/*` 为打包资源，`build/bin/` 为最终构建输出；整个目录保持 Git 忽略规则。
 - `.temp/`：本地临时文件、Go/npm/Vite 缓存、前端构建输出（`.temp/frontend/`）、Wails 打包目录（`.temp/studio/`）和对照报告（Git 忽略）。
 
-详细环境配置与完整发布流程见 `README.md` 与 `.github/workflows/check.yml`。
+使用说明与源码编译方式见 `README.md`，完整自检、构建与发布流程见 `scripts/` 与 `.github/workflows/check.yml`。
 
 ## 二、架构边界与跨端约束
 
@@ -48,7 +49,7 @@
    - 需要访问私有函数的测试使用被测包名；仅验证公开 API 的黑盒测试可使用 `<包名>_test`。
    - 跨包或完整程序的集成测试可按需集中放在 `tests/`；各目录遵循 Go 的包组织规则。
 2. **测试样例与基线**
-   - 跨包共享数据存放于根目录 `testdata/`（如 `testdata/config/` 错误校验基线）；包专属样例可放在包内的 `testdata/`。
+   - 跨包共享数据存放于根目录 `testdata/`（如 `testdata/config/` 错误校验基线、`testdata/golden/` 代码生成快照基线）；包专属样例可放在包内的 `testdata/`。
    - 常规单元测试在 `t.TempDir()` 中自包含构造测试目录，不得依赖真实硬件、外网或 `references/` 子模块；联网 Release 测试仅由 `EGA_RELEASE_LIVE_TEST=1` 显式启用。
 
 ## 四、临时目录与工作区卫生
@@ -56,7 +57,7 @@
 - 运行 Go / npm / Vite / Wails 命令前，将临时目录与缓存统一指向 `.temp/`，避免污染系统目录或仓库根目录。
 - 保留 `studio/frontend/dist/.gitkeep`（源码检出时 `go:embed` 依赖该目录）；不要往跟踪目录写入构建产物、前端 `dist`、`wailsjs` 或 `.syso`。
 - 修改完代码后，直接将最新编译产物输出到 `build/bin/` 并覆盖已有产物（如 `build/bin/ega-windows-amd64.exe`、`build/bin/ega-linux-amd64`、`build/bin/ega-darwin-arm64`、`build/bin/ega-studio-windows-amd64.exe`）作为标准行为，确保本地验证拿到最新二进制；`build/bin/` 已被 Git 忽略。
-- Wails 桌面端构建必须在 `.temp/studio/` 中 staging 后执行，再拷贝 `ega-studio.exe`（或 `ega-studio-windows-amd64.exe`）到 `build/bin/`（避免污染源码树）。
+- Wails 桌面端构建必须在 `.temp/studio/` 中 staging 后执行，再将 `.temp/studio/build/bin/ega-studio.exe` 拷贝到 `build/bin/ega-studio-windows-amd64.exe`（避免污染源码树）。
 - 遵循 `.gitattributes`：除 `*.cmd` 为 CRLF 外，所有源码、配置、文档、脚本及 `testdata/**` 统一使用 **LF** 换行符。
 
 ## 五、分层验证门禁（按改动范围执行，不必每次全量）
@@ -78,7 +79,7 @@ New-Item -ItemType Directory -Force $tmp, $env:GOCACHE, $env:npm_config_cache, '
 | --- | --- |
 | `cmd/**`、`internal/**`、`tests/**`、`testdata/**` | 1. `gofmt -l` 检查改动 Go 文件<br>2. `go vet ./...`<br>3. `go test`（至少跑受影响包；跨模块改动跑 `./...`）<br>4. 三平台编译校验：Windows amd64（`GOOS=windows GOARCH=amd64 CGO_ENABLED=0`）、Linux amd64（`GOOS=linux GOARCH=amd64 CGO_ENABLED=0`）与 macOS arm64（`GOOS=darwin GOARCH=arm64 CGO_ENABLED=0`）CLI 均需编过，并将对应产物直接输出覆盖到 `build/bin/`（`build/bin/ega-windows-amd64.exe`、`build/bin/ega-linux-amd64`、`build/bin/ega-darwin-arm64`） |
 | `studio/frontend/**` | `npm --prefix studio/frontend run build`（包含 `vue-tsc --noEmit` 与 Vite 构建） |
-| `studio/*.go`、`studio/wails.json`、`build/windows/*` | 1. `gofmt -l` + `go vet ./studio` + `go test ./studio`<br>2. 改动绑定/窗口/打包配置时，按 `README.md` 在 `.temp/studio/` 执行 `wails build` 验证打包 |
+| `studio/*.go`、`studio/wails.json`、`build/windows/*` | 1. `gofmt -l` + `go vet ./studio` + `go test ./studio`<br>2. 改动绑定/窗口/打包配置时，运行 `scripts/preflight.ps1`（或参照 `.github/workflows/check.yml` 在 `.temp/studio/` 执行 `wails build`）验证打包 |
 | `go.mod` / `go.sum` | 额外执行 `go mod verify` |
 
 > 提示：若在 Windows PowerShell 5.1 中执行命令，避免使用 `&&` 链式语法，请用 `;` 并检查 `$LASTEXITCODE`。
@@ -91,3 +92,14 @@ New-Item -ItemType Directory -Force $tmp, $env:GOCACHE, $env:npm_config_cache, '
 - **Git 操作**：允许 Agent 执行常规 Git 操作（查看状态、分支、暂存、提交等）。
 - **Commit 规范**：保持英文 Conventional Commits 风格（如 `feat: ...`、`fix: ...`、`refactor: ...`、`docs: ...`、`test: ...`、`chore: ...`），单次提交聚焦单一主题。
 - **提交前检查**：确认 `git status` 无 `.temp/`、构建产物、Wails 生成文件或无关改动被误纳入提交。
+
+## 七、发版准备与发布流程
+
+当用户要求「做发版准备」时，默认按以下约定执行（**不自动推送 `origin/main`、不打 Git Tag，也不创建 GitHub Release**，正式发布留给用户手动执行）：
+
+1. **确认版本号与变更范围**：在 `dev` 分支检查自上一个版本 tag 以来的提交记录，确定目标版本号（存在 minor / major 或版本号争议时先向用户确认）。
+2. **更新版本与变更日志**：在 `dev` 分支更新根目录 `VERSION`，并在 `CHANGELOG.md` 顶部补充对应 `## <版本号>` 中文变更说明（遵循第六节文案风格）。
+3. **提交并推送 `dev`**：使用 `chore(release): prepare v<版本号>` 提交上述改动，并推送至 `origin/dev`。
+4. **合并至本地 `main`**：切换到本地 `main` 分支并合并 `dev`（**不推送 `origin/main`**）。
+5. **执行发布前自检**：在 `main` 分支运行 `scripts/preflight.ps1`（非 Windows 环境运行 `scripts/preflight.sh`），完成 Go 校验与测试、三平台 CLI 与 Windows 桌面端构建及 `build/bin/checksums.txt` 生成，确认 0 失败且工作区未被污染。
+6. **交付用户发布与收尾**：向用户汇报自检结果，并提示在 `main` 分支执行 `pwsh -NoProfile -File scripts/release.ps1 -SkipPreflight` 完成推送 `main`、打标签与发布 GitHub Release；正式发布完成后切回 `dev` 分支继续开发。
