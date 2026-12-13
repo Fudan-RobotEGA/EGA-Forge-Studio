@@ -104,7 +104,7 @@ func TestCustomWiringRequiresVerifiedInclude(t *testing.T) {
 	if _, err := planFsmWiring(cfg); err == nil || !strings.Contains(err.Error(), config.FsmRobotHeader) {
 		t.Fatalf("自定义目录缺少明确的引用，应提示具体文件：%v", err)
 	}
-	if editorRead(t, root, config.FsmRobotHeader) != robot || editorRead(t, root, config.FsmUpdateSource) != wiringUpdate {
+	if editorRead(t, filepath.Join(root, config.FsmRobotHeader)) != robot || editorRead(t, filepath.Join(root, config.FsmUpdateSource)) != wiringUpdate {
 		t.Fatal("无法确认引用时不应改动源文件")
 	}
 	const include = `#include "custom/fsm_robots_generated.hpp"`

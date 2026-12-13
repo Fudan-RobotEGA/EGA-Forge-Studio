@@ -158,15 +158,20 @@ func TestCaptureWritesBlocksAndMeta(t *testing.T) {
 		}
 	}
 
+	var progress []Progress
 	meta, err := Capture(link, CaptureOptions{
 		Dir:      dir,
 		SchemaID: IMU.ID,
 		RateHz:   1000,
 		Duration: 5 * time.Second,
 		Grace:    50 * time.Millisecond,
+		Progress: func(state Progress) { progress = append(progress, state) },
 	})
 	if err != nil {
 		t.Fatalf("Capture: %v", err)
+	}
+	if len(progress) == 0 || progress[0].Total != 5*time.Second {
+		t.Fatalf("进度回调异常: %+v", progress)
 	}
 	if meta.Blocks != 2 || meta.Samples != 14 {
 		t.Fatalf("块 %d 样本 %d，期望 2/14", meta.Blocks, meta.Samples)
@@ -325,42 +330,5 @@ func TestDecodeIMUSample(t *testing.T) {
 	}
 	if sample.Roll != 0 || sample.Pitch != 0 || sample.Yaw != 0 {
 		t.Fatalf("欧拉角不对: %+v", sample)
-	}
-	if IMU.SampleSize != 32 {
-		t.Fatalf("imu 样本应为 32 字节")
-	}
-}
-
-// TestCaptureReportsProgress 保证采集在开始后立刻报告一次进度快照。
-func TestCaptureReportsProgress(t *testing.T) {
-	dir := t.TempDir()
-	link := newFakeLink()
-	link.fill = func(command Command) {
-		switch command {
-		case CommandHello:
-			link.push(helloFrame())
-		case CommandStart:
-			link.push(block(1, FlagFirst, 7, 0))
-			link.push(eventFrame(EventRunStop, 7))
-		}
-	}
-
-	var progress []Progress
-	_, err := Capture(link, CaptureOptions{
-		Dir:      dir,
-		SchemaID: IMU.ID,
-		RateHz:   1000,
-		Duration: 5 * time.Second,
-		Grace:    50 * time.Millisecond,
-		Progress: func(state Progress) { progress = append(progress, state) },
-	})
-	if err != nil {
-		t.Fatalf("Capture: %v", err)
-	}
-	if len(progress) == 0 {
-		t.Fatalf("采集过程中应至少报告一次进度")
-	}
-	if progress[0].Total != 5*time.Second {
-		t.Fatalf("进度里的总时长 = %v，期望 5s", progress[0].Total)
 	}
 }

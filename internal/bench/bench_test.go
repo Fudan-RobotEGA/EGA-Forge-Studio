@@ -261,31 +261,53 @@ func TestReportAndAnalysisRoundTrip(t *testing.T) {
 	}
 }
 
-func TestBaselineComparison(t *testing.T) {
+func TestBaselineComparisonAndFiltering(t *testing.T) {
 	baseline := Baseline{
 		Experiment: "demo",
 		Values: map[string]float64{
-			"gx_mean":        0.01,
-			"gx_std":         0.002,
-			"samples":        1000,
-			"duplicate_rate": 0,
+			"gx_mean":                   0.01,
+			"gx_std":                    0.002,
+			"duplicate_rate":            0,
+			"motion_step_mean_deg":      60,
+			"motion_settle_ms":          120,
+			"motion_overshoot_mean_deg": 1.5,
+			"samples":                   1000,
+			"ax_max":                    0.13,
+			"ax_min":                    -0.33,
+			"temp_span":                 2.75,
+			"ax_temp_r2":                0.12,
+			"ax_bias_instability":       0.0006,
+			"gravity_max_deg":           1.9,
+			"yaw_span_deg":              0.003,
+			"motion_overshoot_deg":      4.0,
+			"motion_rotation_deg":       700,
+			"motion_singular_frac":      0,
 		},
 		Sigma: map[string]float64{"gx_mean": 0.001},
 	}
 	current := map[string]float64{
-		"gx_mean":        0.0115,
-		"gx_std":         0.0021,
-		"samples":        1200,
-		"duplicate_rate": 0.002,
+		"gx_mean":                   0.0115,
+		"gx_std":                    0.0021,
+		"duplicate_rate":            0.002,
+		"motion_step_mean_deg":      60.5,
+		"motion_settle_ms":          124,
+		"motion_overshoot_mean_deg": 1.7,
+		"samples":                   1200,
+		"ax_max":                    0.09,
+		"ax_min":                    -0.19,
+		"temp_span":                 1.0,
+		"ax_temp_r2":                0.01,
+		"ax_bias_instability":       0.00025,
+		"gravity_max_deg":           1.7,
+		"yaw_span_deg":              0.005,
+		"motion_overshoot_deg":      9.0,
+		"motion_rotation_deg":       900,
+		"motion_singular_frac":      0.1,
 	}
 	drifts := CompareBaseline(baseline, current)
-	for _, drift := range drifts {
-		if drift.Metric == "samples" {
-			t.Fatalf("结构性指标不应参与比较")
-		}
-	}
-	if len(drifts) != 3 {
-		t.Fatalf("应比较 3 个指标，实际 %d: %+v", len(drifts), drifts)
+	compared, skipped := ComparisonSummary(baseline, current)
+	if len(drifts) != 6 || compared != 6 || skipped != 10 {
+		t.Fatalf("比较/跳过数量 = %d/%d（drifts=%d），期望 6/10: %+v", compared, skipped, len(drifts), drifts)
 	}
 	if out := OutOfTolerance(drifts); out != 0 {
 		t.Fatalf("小幅偏移不应超出容差: %+v", drifts)
@@ -293,46 +315,6 @@ func TestBaselineComparison(t *testing.T) {
 	current["gx_mean"] = 0.02
 	if out := OutOfTolerance(CompareBaseline(baseline, current)); out != 1 {
 		t.Fatalf("gx_mean 偏移 0.01 应超出容差，实际超出 %d 项", out)
-	}
-}
-
-// TestComparisonSkipsDiagnosticMetrics 保证极值、温度拟合与 Allan 最低点
-// 这类随环境漂移的量不会把两次干净的采集判成回归。
-func TestComparisonSkipsDiagnosticMetrics(t *testing.T) {
-	baseline := Baseline{
-		Experiment: "demo",
-		Values: map[string]float64{
-			"gx_mean":              0.01,
-			"ax_max":               0.13,
-			"ax_min":               -0.33,
-			"temp_span":            2.75,
-			"ax_temp_r2":           0.12,
-			"ax_bias_instability":  0.0006,
-			"gravity_max_deg":      1.9,
-			"yaw_span_deg":         0.003,
-			"motion_overshoot_deg": 4.0,
-			"samples":              1000,
-		},
-	}
-	current := map[string]float64{
-		"gx_mean":              0.01,
-		"ax_max":               0.09,
-		"ax_min":               -0.19,
-		"temp_span":            1.0,
-		"ax_temp_r2":           0.01,
-		"ax_bias_instability":  0.00025,
-		"gravity_max_deg":      1.7,
-		"yaw_span_deg":         0.005,
-		"motion_overshoot_deg": 9.0,
-		"samples":              1200,
-	}
-	drifts := CompareBaseline(baseline, current)
-	if len(drifts) != 1 || drifts[0].Metric != "gx_mean" {
-		t.Fatalf("只应比较 gx_mean，实际 %+v", drifts)
-	}
-	compared, skipped := ComparisonSummary(baseline, current)
-	if compared != 1 || skipped != 8 {
-		t.Fatalf("比较/跳过数量 = %d/%d，期望 1/8", compared, skipped)
 	}
 }
 

@@ -9,20 +9,19 @@ import (
 	"testing"
 )
 
-func TestLookPathInPATHIgnoresCurrentDirectoryShadow(t *testing.T) {
+func TestLookPathInPATH(t *testing.T) {
 	workDir := t.TempDir()
 	binDir := t.TempDir()
+	emptyBin := t.TempDir()
 
 	var want string
 	if runtime.GOOS == "windows" {
-		// 模拟旧版 0.3.x / 0.4.x 工程根目录下的 ega.cmd，复现 exec.LookPath 返回 exec.ErrDot 的场景。
 		put(t, workDir, "ega.cmd", "@echo off\r\necho legacy\r\n")
 		want = filepath.Join(binDir, "ega.exe")
 		put(t, binDir, "ega.exe", "stub")
 		t.Setenv("PATH", binDir)
 	} else {
-		shadow := filepath.Join(workDir, "ega")
-		if err := os.WriteFile(shadow, []byte("#!/bin/sh\necho legacy\n"), 0o755); err != nil {
+		if err := os.WriteFile(filepath.Join(workDir, "ega"), []byte("#!/bin/sh\necho legacy\n"), 0o755); err != nil {
 			t.Fatal(err)
 		}
 		want = filepath.Join(binDir, "ega")
@@ -33,36 +32,19 @@ func TestLookPathInPATHIgnoresCurrentDirectoryShadow(t *testing.T) {
 	}
 
 	t.Chdir(workDir)
-
 	if _, err := exec.LookPath("ega"); !errors.Is(err, exec.ErrDot) {
 		t.Fatalf("前置条件未触发 exec.ErrDot：got err=%v", err)
 	}
-
 	got, err := lookPathInPATH("ega")
-	if err != nil {
-		t.Fatalf("lookPathInPATH 应忽略当前目录并命中 PATH 中的 ega，却返回错误：%v", err)
+	if err != nil || !sameFilePath(t, got, want) {
+		t.Fatalf("lookPathInPATH 应忽略当前目录并命中 %q，实际 %q err=%v", want, got, err)
 	}
-	if !sameFilePath(t, got, want) {
-		t.Fatalf("lookPathInPATH 路径不符：got %q, want %q", got, want)
-	}
-}
-
-func TestLookPathInPATHStillFailsWhenMissingFromPATH(t *testing.T) {
-	workDir := t.TempDir()
-	emptyBin := t.TempDir()
 
 	if runtime.GOOS == "windows" {
-		put(t, workDir, "ega.cmd", "@echo off\r\necho legacy\r\n")
 		t.Setenv("PATH", emptyBin)
 	} else {
-		if err := os.WriteFile(filepath.Join(workDir, "ega"), []byte("#!/bin/sh\n"), 0o755); err != nil {
-			t.Fatal(err)
-		}
 		t.Setenv("PATH", "."+string(os.PathListSeparator)+emptyBin)
 	}
-
-	t.Chdir(workDir)
-
 	if _, err := lookPathInPATH("ega"); !errors.Is(err, exec.ErrNotFound) {
 		t.Fatalf("PATH 中不存在 ega 时应返回 ErrNotFound，got %v", err)
 	}

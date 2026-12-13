@@ -93,55 +93,32 @@ func TestVarCommandsMatchTypeScriptVectors(t *testing.T) {
 	}
 }
 
-func TestStreamParserSplitFeed(t *testing.T) {
-	frame, err := Encode(Frame{MessageID: 0x40, Sequence: 3, Payload: []byte{9, 8}})
+func TestStreamParser(t *testing.T) {
+	frame, err := Encode(Frame{MessageID: 0x40, Sequence: 3, TimeUS: 99, Payload: []byte{9, 8}})
 	if err != nil {
 		t.Fatalf("编码失败: %v", err)
 	}
+
+	// 分片输入
 	parser := &StreamParser{}
 	if frames := parser.Feed(frame[:5]); len(frames) != 0 {
 		t.Fatalf("前半段不应产出帧，实际 %d 帧", len(frames))
 	}
-	frames := parser.Feed(frame[5:])
-	if len(frames) != 1 {
-		t.Fatalf("后半段应产出 1 帧，实际 %d 帧", len(frames))
+	if frames := parser.Feed(frame[5:]); len(frames) != 1 || frames[0].MessageID != 0x40 || frames[0].Sequence != 3 || len(frames[0].Payload) != 2 || frames[0].Payload[0] != 9 || frames[0].Payload[1] != 8 {
+		t.Fatalf("分片解码不符: %+v", frames)
 	}
-	if frames[0].MessageID != 0x40 || frames[0].Sequence != 3 {
-		t.Errorf("帧头不符: %+v", frames[0])
-	}
-	if len(frames[0].Payload) != 2 || frames[0].Payload[0] != 9 || frames[0].Payload[1] != 8 {
-		t.Errorf("payload 不符: %v", frames[0].Payload)
-	}
-}
 
-func TestStreamParserRejectsBadCRC(t *testing.T) {
-	frame, err := Encode(Frame{MessageID: 0x40, Sequence: 1, Payload: []byte{1}})
-	if err != nil {
-		t.Fatalf("编码失败: %v", err)
+	// 跳过前导脏字节
+	if frames := (&StreamParser{}).Feed(append([]byte{0x00, 0x11, 0x22, 0xe7}, frame...)); len(frames) != 1 || frames[0].TimeUS != 99 {
+		t.Fatalf("跳过前导脏字节失败: %+v", frames)
 	}
-	frame[len(frame)-1] ^= 0xff
-	parser := &StreamParser{}
-	if frames := parser.Feed(frame); len(frames) != 0 {
-		t.Fatalf("坏 CRC 不应产出帧，实际 %d 帧", len(frames))
-	}
-	if parser.ErrorCount != 1 {
-		t.Errorf("ErrorCount = %d，期望 1", parser.ErrorCount)
-	}
-}
 
-func TestStreamParserSkipsLeadingGarbage(t *testing.T) {
-	frame, err := Encode(Frame{MessageID: 0x70, Sequence: 4, TimeUS: 99, Payload: []byte{0xaa}})
-	if err != nil {
-		t.Fatalf("编码失败: %v", err)
-	}
-	stream := append([]byte{0x00, 0x11, 0x22, 0xe7}, frame...)
-	parser := &StreamParser{}
-	frames := parser.Feed(stream)
-	if len(frames) != 1 {
-		t.Fatalf("应跳过前导脏字节并产出 1 帧，实际 %d 帧", len(frames))
-	}
-	if frames[0].MessageID != 0x70 || frames[0].TimeUS != 99 {
-		t.Errorf("帧内容不符: %+v", frames[0])
+	// 拒绝坏 CRC
+	corrupted := append([]byte(nil), frame...)
+	corrupted[len(corrupted)-1] ^= 0xff
+	bad := &StreamParser{}
+	if frames := bad.Feed(corrupted); len(frames) != 0 || bad.ErrorCount != 1 {
+		t.Fatalf("坏 CRC 应被拒绝并计数: frames=%d errors=%d", len(frames), bad.ErrorCount)
 	}
 }
 

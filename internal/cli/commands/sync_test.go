@@ -435,8 +435,8 @@ func TestSyncUpdatesMinCLIAndManagedFromUpstream(t *testing.T) {
 	project, upstream := newSyncFixture(t, config.ProjectTypeRobot, nil)
 
 	// 在上游 v0.3.0 中新增同步目录 _hal/、抬高 min_cli 到 0.5.0，并写好上游 egaproject.toml。
-	writeSyncTestFile(t, upstream, "_hal/driver.hpp", "// hal v0.3.0\n")
-	writeSyncTestFile(t, upstream, config.ManifestFileName, `manifest_version = 1
+	writeTestFile(t, upstream, "_hal/driver.hpp", "// hal v0.3.0\n")
+	writeTestFile(t, upstream, config.ManifestFileName, `manifest_version = 1
 [project]
 name = "EGA-Forge"
 type = "forge"
