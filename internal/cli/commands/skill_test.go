@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"egaforge/studio/internal/cli/utils"
+	"egaforge/studio/internal/skill"
 )
 
 func skillFixture(t *testing.T) (string, string) {
@@ -65,6 +66,42 @@ func skillCLI(t *testing.T, root string, wantErr string, args ...string) string 
 		t.Fatalf("%v: %v\n%s", args, err, buf.String())
 	}
 	return buf.String()
+}
+
+func TestSkillOutsideProject(t *testing.T) {
+	project, repo := skillFixture(t)
+	// 将默认仓库映射到测试仓库，禁止测试访问外网。
+	gitIn(t, repo, "config", "--global", "url."+filepath.ToSlash(repo)+".insteadOf", skill.DefaultUpstream)
+	t.Setenv("GIT_ALLOW_PROTOCOL", "file")
+	outside := t.TempDir()
+	t.Chdir(outside)
+	for _, args := range [][]string{
+		{}, {"list"}, {"list", "--all", "--upstream", repo},
+		{"list", "--upstream", repo, "--release", "v1.0.0"},
+		{"info", "ega-guide"}, {"install", "ega-guide", "--dry-run", "--yes"},
+		{"update", "--check"}, {"update", "ega-guide", "--dry-run"},
+	} {
+		got := skillCLI(t, "", "", args...)
+		if !strings.Contains(got, `"catalog_only":true`) || !strings.Contains(got, "了解 Forge") || strings.Contains(got, `"status"`) || strings.Contains(got, `"applied":true`) {
+			t.Fatalf("%v: %s", args, got)
+		}
+	}
+	if got := skillCLI(t, "", "", "remove", "ega-guide", "--dry-run"); !strings.Contains(got, `"catalog_only":true`) {
+		t.Fatal(got)
+	}
+	for _, op := range []string{"install", "update", "remove"} {
+		skillCLI(t, "", "--root", op, "ega-guide", "--yes")
+	}
+	if _, err := os.Stat(filepath.Join(outside, ".agents")); !os.IsNotExist(err) {
+		t.Fatal("工程外创建了 .agents")
+	}
+	// 指定工程时继续读取本地状态；已有清单错误也应正常报告。
+	if got := skillCLI(t, project, "", "list"); strings.Contains(got, "catalog_only") || strings.Contains(got, "ega-guide") {
+		t.Fatal(got)
+	}
+	skillCLI(t, filepath.Join(outside, "missing"), "--root", "list")
+	writeTestFile(t, outside, "egaproject.toml", "[broken")
+	skillCLI(t, "", "egaproject.toml", "list")
 }
 
 func TestSkillLifecycle(t *testing.T) {

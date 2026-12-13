@@ -29,7 +29,7 @@ type Row struct {
 	Installed        string `json:"installed,omitempty"`
 	InstalledRelease string `json:"installed_release,omitempty"`
 	Available        *Entry `json:"available,omitempty"`
-	Status           string `json:"status"`
+	Status           string `json:"status,omitempty"`
 	Action           string `json:"action,omitempty"`
 }
 
@@ -39,12 +39,13 @@ type change struct {
 }
 
 type Plan struct {
-	Rows    []Row  `json:"skills"`
-	Release string `json:"release,omitempty"`
-	project Project
-	source  *Release
-	lock    lockFile
-	changes []change
+	Rows        []Row  `json:"skills"`
+	Release     string `json:"release,omitempty"`
+	CatalogOnly bool   `json:"catalog_only,omitempty"`
+	project     Project
+	source      *Release
+	lock        lockFile
+	changes     []change
 }
 
 func (p *Plan) HasChanges() bool { return len(p.changes) != 0 }
@@ -60,6 +61,36 @@ func (p Project) incompatible(e Entry) string {
 		return "需要 Forge >= " + e.MinForge
 	}
 	return ""
+}
+
+// Browse 只读发布目录，不访问当前目录的 .agents，也不推断工程的安装状态和 Forge 版本。
+func Browse(req Request) (*Plan, error) {
+	plan := &Plan{CatalogOnly: true, Rows: []Row{}}
+	if req.Operation == "remove" {
+		// 工程外没有可卸载的本地记录。
+		return plan, nil
+	}
+	if req.Release == nil {
+		return nil, errors.New("请指定 Skills 仓库版本")
+	}
+	plan.Release = req.Release.Tag
+	names := req.Names
+	if req.Operation == "list" || (req.Operation == "update" && len(names) == 0) {
+		names = slices.Sorted(maps.Keys(req.Release.Entries))
+	}
+	for _, name := range names {
+		e, ok := req.Release.Entries[name]
+		if !ok || !validName(name) {
+			return nil, fmt.Errorf("%s：所选版本未收录该 Skill", name)
+		}
+		if req.Operation == "install" {
+			if _, err := req.Release.inspect(name); err != nil {
+				return nil, fmt.Errorf("%s：%w", name, err)
+			}
+		}
+		plan.Rows = append(plan.Rows, Row{Name: name, Available: &e})
+	}
+	return plan, nil
 }
 
 // BuildPlan 只读检查；逐项更新时跳过冲突，显式安装与卸载则先验证整批请求。

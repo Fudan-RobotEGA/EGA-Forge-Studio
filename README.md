@@ -176,10 +176,12 @@ ega sync --force                  # 覆盖同步路径下的本地未提交修�
 
 ### 4. 管理工程的 AI Agent Skills（可选）
 
-在工程根目录或子目录运行 `ega skill`，也可以用 `--root` 或 `EGA_ROOT` 指定工程。查看本地状态和卸载都可离线使用。
+在任意目录都可以运行 `ega skill`、`ega skill list` 和 `ega skill info <名称>`。工程外默认浏览 Skills 仓库，展示可用版本与说明；在 Forge 工程内，`ega skill` 和 `ega skill list` 默认离线查看本地安装状态，`ega skill list --all` 可同时查询仓库。
+
+工程外可以用 `ega skill install <名称> --dry-run` 查看并校验待安装内容，`ega skill update --check` 列出仓库中的版本。比较已安装版本、预览卸载或实际修改文件时，请进入 Forge 工程，或用 `--root`、`EGA_ROOT` 指定工程。
 
 ```bash
-ega skill                                 # 查看已安装的 Skills、缺失目录和本地修改
+ega skill                                 # 工程外浏览可用 Skills，工程内查看安装状态
 ega skill list --all                      # 同时列出仓库中可用的 Skills
 ega skill info ega-guide                  # 查看说明和兼容要求
 ega skill install ega-guide ega-diagnose  # 批量安装
