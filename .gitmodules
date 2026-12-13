@@ -2,3 +2,7 @@
 	path = references/EGA-Forge
 	url = https://github.com/Fudan-RobotEGA/EGA-Forge.git
 	branch = main
+[submodule "references/ega-forge-skills"]
+	path = references/ega-forge-skills
+	url = https://github.com/Fudan-RobotEGA/ega-forge-skills.git
+	branch = main

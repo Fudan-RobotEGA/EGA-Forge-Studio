@@ -220,6 +220,13 @@ ega studio --demo                 # 使用演示数据体验界面
 
 ### 1. 准备环境
 
+源码编译和单元测试无需初始化 `references/` 下的子模块。如需查阅官方 Skills 或离线验证安装，拥有私有仓库读取权限的开发者可在本仓库根目录执行：
+
+```bash
+git submodule update --init -- references/ega-forge-skills
+ega skill list --all --upstream ./references/ega-forge-skills
+```
+
 - **仅编译命令行工具（`ega`）**：安装与项目 `go.mod` 兼容的 [Go](https://go.dev/dl/) 工具链。
 - **同时编译前端与 Windows 桌面端（`ega-studio`）**：
   - 安装 [Node.js](https://nodejs.org/)（包含 `npm`）。

@@ -20,7 +20,7 @@
 - `studio/`：Wails 桌面端 Go 代码（`main.App` 绑定与 `//go:embed all:frontend/dist`）及前端 `studio/frontend/`，发布产物为 `ega-studio-windows-amd64.exe`。
 - `scripts/`：跨平台安装脚本（`install.ps1` / `install.sh`）、发布前自检与构建脚本（`preflight.ps1` / `preflight.sh`）及正式发布脚本（`release.ps1` / `release.sh`）。
 - `*_test.go`：单元测试与被测源码同目录；`testdata/config/` 保存配置错误校验基线，`testdata/golden/` 保存代码生成快照基线。
-- `references/EGA-Forge/`：跟踪 `EGA-Forge` 仓库 `main` 分支的 Git submodule，仅供开发查阅与手动验证参考（单元测试不得依赖）。
+- `references/EGA-Forge/`、`references/ega-forge-skills/`：分别跟踪固件框架和官方 Skills 仓库的 `main` 分支，仅供开发查阅与手动验证（单元测试不得依赖）。Skills 子模块为私有仓库，初始化需要读取权限。
 - `build/`：已跟踪的 `build/appicon.png` 与 `build/windows/*` 为打包资源，`build/bin/` 为最终构建输出；整个目录保持 Git 忽略规则。
 - `.temp/`：本地临时文件、Go/npm/Vite 缓存、前端构建输出（`.temp/frontend/`）、Wails 打包目录（`.temp/studio/`）和对照报告（Git 忽略）。
 
