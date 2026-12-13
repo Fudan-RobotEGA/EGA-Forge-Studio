@@ -174,26 +174,19 @@ ega sync <版本号>                  # 同步指定版本
 ega sync --force                  # 覆盖同步路径下的本地未提交修改
 ```
 
-### 4. 管理工程的 AI Agent Skills（可选）
+**管理 AI Agent Skills**
 
-`ega skill` 等同于 `ega skill list`。在 Forge 工程内默认离线查看已安装状态，附加 `--all`、`--upstream` 或 `--release` 时会同时查询仓库；在工程外可直接运行 `ega skill` / `ega skill info` 浏览仓库目录。安装、更新和卸载需在 Forge 工程中执行（或通过 `--root` / `EGA_ROOT` 指定工程目录）。
+从官方仓库按需安装或更新项目级 AI Agent Skills（写入 `.agents/skills/`，不影响业务代码与 `egaproject.toml`）：
 
 ```bash
-ega skill                                 # 工程内查看安装状态，工程外浏览仓库目录
-ega skill list --all                      # 同时列出仓库中可用的 Skills
-ega skill info ega-guide                  # 查看说明、版本与兼容要求
-ega skill install ega-guide ega-diagnose  # 安装指定 Skills（已安装的保持不变）
-ega skill update --check                  # 检查可更新项，不写入文件
-ega skill update ega-guide                # 更新指定 Skill，省略名称则更新全部
-ega skill remove ega-guide                # 卸载指定 Skill
+ega skill list --all              # 查看已安装与仓库中可用的 Skills
+ega skill info ega-guide          # 查看说明与兼容要求
+ega skill install ega-guide       # 安装指定 Skill（支持一次安装多个）
+ega skill update --check          # 检查可更新项（去掉 --check 执行更新）
+ega skill remove ega-guide        # 卸载指定 Skill
 ```
 
-- 默认通过 Git 拉取私有仓库 `Fudan-RobotEGA/ega-forge-skills` 的最新稳定版本（需要读取权限）；离线或本地调试时可通过 `--upstream <本地仓库目录>` 与 `--release <标签>` 指定来源与版本。
-- 安装、更新和卸载均支持 `--dry-run` 预览与 `--yes` 跳过确认，并自动跳过自建的同名目录；确认备份后可加 `--force` 覆盖或卸载含本地修改的 Skill。
-- 建议将 `.agents/skills/` 与 `.agents/ega-skills.lock` 一并提交到业务仓库，不会改动 `egaproject.toml` 和 `AGENTS.md`。
-- 旧版工程（0.3.x / 0.4.x）可直接运行 `ega skill install ega-migrate`，提交 `.agents/` 改动后再执行 `ega migrate --dry-run`。
-
-### 5. 使用 Windows 桌面端（EGA-Studio）
+### 4. 使用 Windows 桌面端（EGA-Studio）
 
 在 Windows 上，进入工程目录直接运行：
 
@@ -216,13 +209,6 @@ ega studio --demo                 # 使用演示数据体验界面
 如果你想自行修改代码或从源码构建二进制文件，可按以下步骤操作。
 
 ### 1. 准备环境
-
-源码编译和单元测试无需初始化 `references/` 下的子模块。如需查阅官方 Skills 或离线验证安装，拥有私有仓库读取权限的开发者可在本仓库根目录执行：
-
-```bash
-git submodule update --init -- references/ega-forge-skills
-ega skill list --all --upstream ./references/ega-forge-skills
-```
 
 - **仅编译命令行工具（`ega`）**：安装与项目 `go.mod` 兼容的 [Go](https://go.dev/dl/) 工具链。
 - **同时编译前端与 Windows 桌面端（`ega-studio`）**：
