@@ -17,6 +17,20 @@ import (
 
 const backgroundUpdateCheckCmdName = "__check-update"
 
+var bannerEGAUpdate = strings.Join([]string{
+	"  ___ ___   _      _   _ ___ ___   _ _____ ___",
+	" | __/ __| /_\\    | | | | _ \\   \\ /_\\_   _| __|",
+	" | _| (_ |/ _ \\   | |_| |  _/ |) / _ \\| | | _|",
+	" |___\\___/_/ \\_\\   \\___/|_| |___/_/ \\_\\_| |___|",
+}, "\n")
+
+var bannerEGASync = strings.Join([]string{
+	"  ___ ___   _      ___ __ __ _  _  ___",
+	" | __/ __| /_\\    / __|\\ V /| \\| |/ __|",
+	" | _| (_ |/ _ \\   \\__ \\ | | | .` | (__",
+	" |___\\___/_/ \\_\\  |___/ |_| |_|\\_|\\___|",
+}, "\n")
+
 type UpdateCheckOptions struct {
 	CLIVersion  string
 	ProjectRoot string
@@ -42,8 +56,10 @@ func NotifyAndRefreshUpdates(opts UpdateCheckOptions) {
 	}
 	s := update.Read(file)
 	var notices []string
+	hasCLIUpdate := false
 	checkCLI := strings.TrimSpace(opts.CLIVersion) != "" && !strings.Contains(opts.CLIVersion, "-dev")
 	if cmp, ok := update.CompareSemver(opts.CLIVersion, s.CLI.Latest); checkCLI && ok && cmp < 0 {
+		hasCLIUpdate = true
 		notices = append(notices, utils.FormatStatus("INFO", fmt.Sprintf("EGA-CLI 有新版本 %s（当前 %s），可运行 ega update 更新。", s.CLI.Latest, opts.CLIVersion)))
 	}
 	var url string
@@ -57,6 +73,12 @@ func NotifyAndRefreshUpdates(opts UpdateCheckOptions) {
 		}
 	}
 	if len(notices) > 0 {
+		banner := bannerEGASync
+		if hasCLIUpdate {
+			banner = bannerEGAUpdate
+		}
+		fmt.Fprintln(stderr)
+		fmt.Fprintln(stderr, banner)
 		fmt.Fprintln(stderr)
 		for _, line := range notices {
 			fmt.Fprintln(stderr, line)

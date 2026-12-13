@@ -71,8 +71,52 @@ func TestNotifyFromCacheWithoutNetwork(t *testing.T) {
 		t.Fatal("缓存未过期时不应拉起后台进程")
 	}
 	out := stderr.String()
+	if !strings.Contains(out, bannerEGAUpdate) {
+		t.Fatalf("同时存在 CLI 与 Forge 更新时应显示 EGA UPDATE 横幅：%q", out)
+	}
+	if strings.Contains(out, bannerEGASync) {
+		t.Fatalf("合并展示时不应重复输出 EGA SYNC 横幅：%q", out)
+	}
 	if !strings.Contains(out, "[INFO] EGA-CLI 有新版本 v0.6.2（当前 0.6.1），可运行 ega update 更新。") {
 		t.Fatalf("缺少 CLI 更新提示：%q", out)
+	}
+	if !strings.Contains(out, "[INFO] EGA-Forge 有新版本 v0.6.0（当前 0.5.0），可运行 ega sync 更新（建议先提交或备份本地代码）。") {
+		t.Fatalf("缺少 Forge 更新提示：%q", out)
+	}
+}
+
+func TestNotifyBannerForForgeOnlyUsesEGASync(t *testing.T) {
+	home := t.TempDir()
+	now := time.Date(2026, 12, 12, 14, 0, 0, 0, time.UTC)
+	upstream := "https://github.com/Fudan-RobotEGA/EGA-Forge"
+	project := writeTestProjectManifest(t, config.ProjectTypeRobot, "0.5.0", upstream)
+
+	cacheFile, err := update.CacheFile(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	update.Write(cacheFile, update.State{
+		CLI: update.Entry{CheckedAt: now.Add(-1 * time.Hour).UnixMilli(), Latest: "v0.6.1"},
+		Forge: map[string]update.Entry{
+			upstream: {CheckedAt: now.Add(-1 * time.Hour).UnixMilli(), Latest: "v0.6.0"},
+		},
+	})
+
+	var stderr bytes.Buffer
+	NotifyAndRefreshUpdates(UpdateCheckOptions{
+		CLIVersion:  "0.6.1",
+		ProjectRoot: project,
+		HomeDir:     home,
+		Stderr:      &stderr,
+		Now:         func() time.Time { return now },
+		Spawn:       func(_ []string) error { return nil },
+	})
+	out := stderr.String()
+	if !strings.Contains(out, bannerEGASync) {
+		t.Fatalf("仅 Forge 有新版本时应显示 EGA SYNC 横幅：%q", out)
+	}
+	if strings.Contains(out, bannerEGAUpdate) {
+		t.Fatalf("仅 Forge 有新版本时不应显示 EGA UPDATE 横幅：%q", out)
 	}
 	if !strings.Contains(out, "[INFO] EGA-Forge 有新版本 v0.6.0（当前 0.5.0），可运行 ega sync 更新（建议先提交或备份本地代码）。") {
 		t.Fatalf("缺少 Forge 更新提示：%q", out)
