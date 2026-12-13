@@ -78,21 +78,40 @@ func TestSkillOutsideProject(t *testing.T) {
 	for _, args := range [][]string{
 		{}, {"list"}, {"list", "--all", "--upstream", repo},
 		{"list", "--upstream", repo, "--release", "v1.0.0"},
-		{"info", "ega-guide"}, {"install", "ega-guide", "--dry-run", "--yes"},
-		{"update", "--check"}, {"update", "ega-guide", "--dry-run"},
+		{"info", "ega-guide"},
 	} {
 		got := skillCLI(t, "", "", args...)
 		if !strings.Contains(got, `"catalog_only":true`) || !strings.Contains(got, "了解 Forge") || strings.Contains(got, `"status"`) || strings.Contains(got, `"applied":true`) {
 			t.Fatalf("%v: %s", args, got)
 		}
 	}
-	skillCLI(t, "", "--root", "remove", "ega-guide", "--dry-run")
-	for _, op := range []string{"install", "update", "remove"} {
-		skillCLI(t, "", "--root", op, "ega-guide", "--yes")
+	for _, args := range [][]string{
+		{"install", "ega-guide", "--dry-run"},
+		{"update", "--check"},
+		{"remove", "ega-guide", "--dry-run"},
+		{"install", "ega-guide", "--yes"},
+		{"update", "ega-guide", "--yes"},
+		{"remove", "ega-guide", "--yes"},
+	} {
+		skillCLI(t, "", "--root", args...)
 	}
 	if _, err := os.Stat(filepath.Join(outside, ".agents")); !os.IsNotExist(err) {
 		t.Fatal("工程外创建了 .agents")
 	}
+	// 联网查询在 human 模式下应先输出进度提示，避免等待时像卡死。
+	var humanOut bytes.Buffer
+	humanCmd := NewSkillCommand(&utils.Options{CLIVersion: "0.6.8", Format: "human"})
+	humanCmd.SetOut(&humanOut)
+	humanCmd.SetArgs([]string{"list"})
+	if err := humanCmd.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	if got := humanOut.String(); !strings.Contains(got, "正在查询 Skills 仓库稳定版本...") || !strings.Contains(got, "正在拉取 Skills 仓库 v1.1.0...") {
+		t.Fatalf("缺少联网进度提示：%s", got)
+	}
+	skillCLI(t, "", "请指定 1 个 Skill 名称", "info")
+	skillCLI(t, "", "请指定要安装的 Skill 名称", "install")
+	skillCLI(t, "", "请指定要卸载的 Skill 名称", "remove")
 	// 指定工程时继续读取本地状态；已有清单错误也应正常报告。
 	if got := skillCLI(t, project, "", "list"); strings.Contains(got, "catalog_only") || strings.Contains(got, "ega-guide") {
 		t.Fatal(got)

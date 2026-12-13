@@ -32,7 +32,7 @@ func (p *Plan) Apply() (result error) {
 	}
 	if err := root.Mkdir(transaction, 0700); err != nil {
 		if errors.Is(err, os.ErrExist) {
-			return fmt.Errorf("检测到未完成的操作 %s。请先确认其他 ega skill 进程已结束，再备份 .agents/，核对 old-* 备份、安装目录和锁文件后移走该临时目录并重试", transaction)
+			return fmt.Errorf("检测到未完成的临时目录 %s，可能有其他 ega skill 进程正在运行，或上次操作意外中断。请确认无并发进程并检查 .agents/ 后删除该临时目录重试", transaction)
 		}
 		return fmt.Errorf("创建 %s 失败：%w", transaction, err)
 	}
@@ -55,7 +55,7 @@ func (p *Plan) Apply() (result error) {
 		return err
 	}
 	if lock.Version != p.lock.Version || !maps.Equal(lock.Skills, p.lock.Skills) {
-		return errors.New("锁文件已改变，请重新运行命令")
+		return errors.New("本地记录已变化，请重新执行命令")
 	}
 	lock.Version = 1
 	for _, c := range p.changes {
@@ -87,7 +87,7 @@ func (p *Plan) Apply() (result error) {
 			return err
 		}
 		if current != c.before {
-			return fmt.Errorf("%s 在预览后发生变化，请重新运行命令", c.name)
+			return fmt.Errorf("%s 内容已变化，请重新执行命令", c.name)
 		}
 		dest := filepath.Join(skillsDir, c.name)
 		if current != "" {

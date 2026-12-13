@@ -22,26 +22,24 @@ type Request struct {
 	Operation string
 	Names     []string
 	Release   *Release
-	// Resolve 仅按调用者指定的来源查找历史标签，锁文件只提供版本和校验依据。
-	Resolve func(tag string) (*Release, error)
-	Force   bool
+	Force     bool
 }
 
-// State 和 Result 供脚本判断，Status 仅用于显示。
+// Status 和 Result 供脚本判断，Message 仅用于显示。
 type Row struct {
 	Name             string `json:"name"`
 	Installed        string `json:"installed,omitempty"`
 	InstalledRelease string `json:"installed_release,omitempty"`
 	PreviousVersion  string `json:"previous_version,omitempty"`
 	Available        *Entry `json:"available,omitempty"`
-	State            string `json:"status,omitempty"`
-	Status           string `json:"message,omitempty"`
+	Status           string `json:"status,omitempty"`
+	Message          string `json:"message,omitempty"`
 	Action           string `json:"action,omitempty"`
 	Result           string `json:"result"`
 	Applied          bool   `json:"applied"`
 }
 
-func (r *Row) state(code, text string) { r.State, r.Status = code, text }
+func (r *Row) state(code, text string) { r.Status, r.Message = code, text }
 
 func (r *Row) skip(code, text string) {
 	r.state(code, text)
@@ -70,7 +68,7 @@ func (p *Plan) Skipped() []string {
 	var skipped []string
 	for _, r := range p.Rows {
 		if r.Result == "skipped" {
-			skipped = append(skipped, r.Name+"："+r.Status)
+			skipped = append(skipped, r.Name+"："+r.Message)
 		}
 	}
 	return skipped
@@ -134,7 +132,7 @@ func BuildPlan(project Project, req Request) (*Plan, error) {
 	p := &Plan{project: project, Rows: []Row{}, CatalogOnly: project.Root == ""}
 	if req.Release != nil {
 		p.Release = req.Release.Tag
-		if req.Operation == "list" || (p.CatalogOnly && req.Operation == "update" && len(names) == 0) {
+		if req.Operation == "list" {
 			for name := range req.Release.Entries {
 				names[name] = true
 			}
@@ -142,8 +140,8 @@ func BuildPlan(project Project, req Request) (*Plan, error) {
 	}
 	var root *os.Root
 	if p.CatalogOnly {
-		if req.Release == nil || req.Operation == "remove" {
-			return nil, errors.New("请使用 --root 指定 Forge 工程")
+		if req.Release == nil || (req.Operation != "list" && req.Operation != "info") {
+			return nil, errors.New("请在 Forge 工程中执行，或使用 --root 指定工程根目录")
 		}
 	} else {
 		root, err = os.OpenRoot(project.Root)
@@ -207,7 +205,7 @@ func (p *Plan) inspect(root *os.Root, row *Row, req Request) error {
 		if err == nil {
 			row.state("unmanaged", "非 EGA 安装")
 			if req.Operation == "install" {
-				return errors.New("同名路径已存在，请先自行备份并移走")
+				return errors.New("目录已存在且非 EGA 安装，请先手动备份或移走")
 			}
 		} else if !errors.Is(err, os.ErrNotExist) {
 			return err
@@ -219,7 +217,7 @@ func (p *Plan) inspect(root *os.Root, row *Row, req Request) error {
 	modified := managed && current != "" && current != old.SHA256
 	if req.Operation == "remove" {
 		if modified && !req.Force {
-			return errors.New("本地有修改，请先备份，确认删除可加 --force")
+			return errors.New("本地有修改，请先备份；确认卸载请加 --force")
 		}
 		p.schedule(row, req.Operation, current, record{}, nil)
 		return nil
@@ -230,18 +228,18 @@ func (p *Plan) inspect(root *os.Root, row *Row, req Request) error {
 	}
 	entry, found := src.Entries[name]
 	if !found {
-		if req.Operation == "info" || req.Operation == "install" || p.CatalogOnly {
-			return errors.New("所选版本未收录该 Skill")
+		if req.Operation == "info" || req.Operation == "install" {
+			return errors.New("当前仓库版本未包含该 Skill")
 		}
 		if managed {
-			row.skip("unavailable", "所选版本未收录")
+			row.skip("unavailable", "仓库中不存在")
 		}
 		return nil
 	}
 	row.Available = &entry
 	if req.Operation == "install" && managed {
 		if current == "" {
-			row.skip("missing", "目录缺失，请使用 ega skill update 补回")
+			row.skip("missing", "目录缺失，可运行 ega skill update 重新拉取")
 		}
 		return nil // 重复安装保留已有版本及本地修改。
 	}
@@ -255,12 +253,8 @@ func (p *Plan) inspect(root *os.Root, row *Row, req Request) error {
 	if !managed && req.Operation != "install" {
 		return nil
 	}
-	if managed && !sameSource(old, src, req.Resolve) {
-		row.skip("source_mismatch", "来源不同，请指定原仓库或卸载后重新安装")
-		return nil
-	}
 	if managed && old.Release == src.Tag && old.Commit != src.Commit {
-		row.skip("release_conflict", "上游标签对应的提交与锁文件不符")
+		row.skip("release_conflict", "标签对应的提交与本地记录不一致")
 		return nil
 	}
 	cmp, _ := update.CompareSemver(old.Version, entry.Version)
@@ -275,7 +269,7 @@ func (p *Plan) inspect(root *os.Root, row *Row, req Request) error {
 	}
 	if managed {
 		if cmp == 0 && hash != old.SHA256 {
-			row.skip("version_conflict", "同版本内容与锁文件不符，请核对发布版本")
+			row.skip("version_conflict", "同版本内容与本地记录不一致，请核对仓库版本")
 			return nil
 		}
 		if modified && !req.Force {
@@ -291,7 +285,7 @@ func (p *Plan) inspect(root *os.Root, row *Row, req Request) error {
 		}
 	}
 	if req.Operation == "install" || req.Operation == "update" {
-		after := record{Version: entry.Version, Release: src.Tag, Commit: src.Commit, SHA256: hash, Repository: src.Repository}
+		after := record{Version: entry.Version, Release: src.Tag, Commit: src.Commit, SHA256: hash}
 		p.schedule(row, req.Operation, current, after, src)
 	}
 	return nil
@@ -299,34 +293,13 @@ func (p *Plan) inspect(root *os.Root, row *Row, req Request) error {
 
 func (p *Plan) schedule(row *Row, op, before string, after record, src *Release) {
 	row.Action, row.Result = op, "planned"
-	if p.CatalogOnly {
-		return
-	}
 	p.changes = append(p.changes, change{name: row.Name, before: before, after: after, source: src, row: len(p.Rows)})
-}
-
-func sameSource(old record, src *Release, resolve func(string) (*Release, error)) bool {
-	if old.Repository != "" {
-		return old.Repository == src.Repository
-	}
-	if !old.Local {
-		return src.Repository == OfficialRepository
-	}
-	// 旧版 local=true 未记录来源，首次更新须能从当前仓库核实原标签及提交。
-	if old.Release == src.Tag {
-		return old.Commit == src.Commit
-	}
-	if resolve == nil {
-		return false
-	}
-	previous, err := resolve(old.Release)
-	return err == nil && previous.Tag == old.Release && previous.Commit == old.Commit
 }
 
 // ExplicitConflict 在写入前阻止指定的更新只完成一部分。检查和全量更新可逐项展示原因。
 func (p *Plan) ExplicitConflict() error {
 	if skipped := p.Skipped(); len(skipped) > 0 {
-		return fmt.Errorf("指定的更新未执行：%s", strings.Join(skipped, "；"))
+		return fmt.Errorf("无法执行更新：%s", strings.Join(skipped, "；"))
 	}
 	return nil
 }

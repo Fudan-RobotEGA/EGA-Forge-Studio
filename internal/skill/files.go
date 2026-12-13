@@ -20,12 +20,10 @@ const (
 )
 
 type record struct {
-	Version    string `toml:"version"`
-	Release    string `toml:"release"`
-	Commit     string `toml:"commit"`
-	SHA256     string `toml:"sha256"`
-	Repository string `toml:"repository,omitempty"`
-	Local      bool   `toml:"local,omitempty"` // 兼容早期只记录来源类型的锁文件。
+	Version string `toml:"version"`
+	Release string `toml:"release"`
+	Commit  string `toml:"commit"`
+	SHA256  string `toml:"sha256"`
 }
 
 type lockFile struct {
@@ -39,7 +37,7 @@ func checkDir(root *os.Root, path string) error {
 		return err
 	}
 	if !info.IsDir() {
-		return fmt.Errorf("%s 必须是普通目录，请检查是否为链接", path)
+		return fmt.Errorf("%s 必须是普通目录（不支持符号链接）", path)
 	}
 	return nil
 }

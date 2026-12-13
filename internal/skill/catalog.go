@@ -36,7 +36,6 @@ type Entry struct {
 
 type Release struct {
 	Tag, Commit string
-	Repository  string
 	Entries     map[string]Entry
 	dir         string
 }
@@ -55,7 +54,7 @@ func stable(version string) bool {
 }
 
 // LoadRelease 读取已检出的稳定版本，安装前再检查选中的 Skill 内容。
-func LoadRelease(dir, tag, commit, repository string) (*Release, error) {
+func LoadRelease(dir, tag, commit string) (*Release, error) {
 	if !stable(tag) || !commitPattern.MatchString(commit) {
 		return nil, errors.New("Skills 仓库的版本标签或提交号无效")
 	}
@@ -84,7 +83,7 @@ func LoadRelease(dir, tag, commit, repository string) (*Release, error) {
 			return nil, fmt.Errorf("catalog.toml 中 %q 的名称、说明或版本无效", name)
 		}
 	}
-	return &Release{Tag: tag, Commit: commit, Repository: repository, Entries: catalog.Skills, dir: dir}, nil
+	return &Release{Tag: tag, Commit: commit, Entries: catalog.Skills, dir: dir}, nil
 }
 
 func (r *Release) inspect(name string) (string, error) {

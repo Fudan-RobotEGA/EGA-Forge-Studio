@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"egaforge/studio/internal/cli/utils"
-	"egaforge/studio/internal/skill"
 )
 
 const skillLock = ".agents/ega-skills.lock"
@@ -69,23 +68,20 @@ func TestSkillUpdateRejectsOlderVersionsAndMovedTags(t *testing.T) {
 	skillCLI(t, root, "", "install", "ega-guide", "--release", "v1.0.0", "--upstream", repo, "--yes")
 	skillCLI(t, root, "", "update", "ega-guide", "--upstream", repo, "--yes")
 	lock := readTestFile(t, root, skillLock)
-	if strings.Contains(lock, repo) || !strings.Contains(lock, "repository") {
+	if strings.Contains(lock, repo) {
 		t.Fatal(lock)
 	}
 	skillCLI(t, root, "已安装版本较新", "update", "ega-guide", "--upstream", repo, "--release", "v1.0.0", "--yes", "--force")
 	gitIn(t, repo, "tag", "-f", "v1.1.0", "v1.0.0")
-	skillCLI(t, root, "提交与锁文件不符", "update", "ega-guide", "--upstream", repo, "--yes", "--force")
+	skillCLI(t, root, "提交与本地记录不一致", "update", "ega-guide", "--upstream", repo, "--yes", "--force")
 	if readTestFile(t, root, guideReference) != "1.1.0" || readTestFile(t, root, skillLock) != lock {
 		t.Fatal("拒绝更新后仍修改了工程")
 	}
 }
 
-func TestSkillDifferentSourcesAndContent(t *testing.T) {
+func TestSkillVersionConflict(t *testing.T) {
 	root, repo := skillFixture(t)
-	other := t.TempDir()
-	gitIn(t, other, "clone", "--quiet", repo, ".")
 	skillCLI(t, root, "", "install", "ega-guide", "ega-migrate", "--release", "1.0.0", "--upstream", repo, "--yes")
-	skillCLI(t, root, "来源不同", "update", "ega-guide", "--upstream", other, "--force", "--yes")
 	writeTestFile(t, repo, "skills/ega-migrate/new.md", "changed without version bump")
 	gitIn(t, repo, "add", ".")
 	gitIn(t, repo, "commit", "-qm", "inconsistent content")
@@ -101,10 +97,5 @@ func TestSkillDifferentSourcesAndContent(t *testing.T) {
 	got = skillCLI(t, root, "", "update", "--yes", "--upstream", repo)
 	if !strings.Contains(got, `"result":"skipped"`) || !strings.Contains(got, `"result":"updated"`) || readTestFile(t, root, guideReference) != "1.1.0" {
 		t.Fatal(got)
-	}
-	gitIn(t, repo, "remote", "add", "origin", "git@github.com:"+skill.OfficialRepository+".git")
-	src, err := newSkillSource(repo)
-	if err != nil || src.repository != skill.OfficialRepository {
-		t.Fatalf("官方克隆来源识别失败：%v", err)
 	}
 }

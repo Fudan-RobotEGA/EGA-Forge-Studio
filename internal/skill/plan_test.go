@@ -30,7 +30,7 @@ func fixture(t *testing.T, version string) *Release {
 		write(t, dir, "skills/"+name+"/SKILL.md", "---\nname: "+name+"\ndescription: test\n---\n"+version+"\n")
 	}
 	write(t, dir, "catalog.toml", catalog)
-	r, err := LoadRelease(dir, "v"+version, strings.Repeat("a", 40), OfficialRepository)
+	r, err := LoadRelease(dir, "v"+version, strings.Repeat("a", 40))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +59,7 @@ func TestRollbackAfterPreview(t *testing.T) {
 		t.Fatal("应拒绝覆盖预览后的改动")
 	}
 	rows := mustPlan(t, p, Request{Operation: "list"}).Rows
-	if len(rows) != 2 || rows[0].Installed != "1.0.0" || rows[0].Status != "已安装" || rows[1].Status != "本地有修改" {
+	if len(rows) != 2 || rows[0].Installed != "1.0.0" || rows[0].Message != "已安装" || rows[1].Message != "本地有修改" {
 		t.Fatalf("%+v", rows)
 	}
 	if _, err := os.Stat(filepath.Join(p.Root, transaction)); !os.IsNotExist(err) {
@@ -84,7 +84,7 @@ func TestProtectLocalFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	write(t, p.Root, dir+"/SKILL.md", strings.ReplaceAll(string(data), "\n", "\r\n"))
-	if got := mustPlan(t, p, Request{Operation: "list"}).Rows[0].Status; got != "已安装" {
+	if got := mustPlan(t, p, Request{Operation: "list"}).Rows[0].Message; got != "已安装" {
 		t.Fatal(got)
 	}
 	if err := os.RemoveAll(filepath.Join(p.Root, dir)); err != nil {
@@ -131,7 +131,7 @@ func TestInvalidSourcesAndLock(t *testing.T) {
 		t.Fatal("应拒绝错误的 frontmatter")
 	}
 	write(t, r.dir, "catalog.toml", "catalog_version=1\n[skills.'../outside']\nversion='1.0.0'\ntitle='a'\ndescription='b'")
-	if _, err := LoadRelease(r.dir, r.Tag, r.Commit, OfficialRepository); err == nil {
+	if _, err := LoadRelease(r.dir, r.Tag, r.Commit); err == nil {
 		t.Fatal("未拦截非法名称")
 	}
 	write(t, p.Root, lockPath, "lock_version=1\n[skills.'../outside']\nversion='1.0.0'")
