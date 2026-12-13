@@ -108,10 +108,9 @@ async function jump(c: DiagnosticCheck): Promise<void> {
             <span v-if="report.git">Git · {{ report.git.branch }} · {{ report.git.changed ? report.git.changed + ' 项变更' : '工作区干净' }}</span>
             <span v-else>Git 状态不可用</span>
           </div>
-          <p v-if="!report.root" class="muted">当前仅检查本机开发环境，打开工程后会一并检查所有目标的配置、生成文件与同步设置。</p>
         </section>
 
-        <div class="bar"><h2>版本管理</h2><span class="muted">{{ automaticDisabled ? '已关闭自动检查' : '仅检查稳定版 · 点击展开详情与更新方式' }}</span></div>
+        <div class="bar"><h2>版本管理</h2><span v-if="automaticDisabled" class="muted">自动检查已关闭</span></div>
         <section class="box">
           <div class="versions muted"><span>组件</span><span>当前版本</span><span>最新版本</span><span>版本状态</span><span>工程要求</span></div>
           <details v-for="row in versions" :key="row.name">

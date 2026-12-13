@@ -172,7 +172,7 @@ function onOverrideScalar(name: string, key: string, event: Event): void {
 <template>
   <div class="config-section">
     <header class="config-section-head">
-      <h2>{{ titles[kind] }} <small class="muted">{{ Object.keys(records).length }} 项</small></h2>
+      <h2>{{ titles[kind] }} <small class="muted">{{ kind === "variables" ? Object.keys(records).length + " / 32" : Object.keys(records).length + " 项" }}</small></h2>
     </header>
 
     <div v-if="problems.length" class="config-problems">
@@ -214,7 +214,6 @@ function onOverrideScalar(name: string, key: string, event: Event): void {
       <div class="form-row">
         <input v-model="newName" placeholder="新变量名，例如 kp_yaw" @keydown.enter="addRecord" />
         <button class="ghost" :disabled="Object.keys(records).length >= 32" @click="addRecord">+ 添加变量</button>
-        <span class="muted">ID 必须唯一，最多 32 个变量。</span>
       </div>
     </template>
 
@@ -227,9 +226,9 @@ function onOverrideScalar(name: string, key: string, event: Event): void {
           <tr v-for="name in Object.keys(records)" :key="name">
             <td><input :value="name" @change="rename(name, $event)" /></td>
             <td><input :value="textValue(name, 'file')" @change="setText(name, 'file', ($event.target as HTMLInputElement).value)" /></td>
-            <td><input :value="textValue(name, 'match')" @change="setText(name, 'match', ($event.target as HTMLInputElement).value)" /></td>
-            <td><input :value="textValue(name, 'value')" @change="onOverrideScalar(name, 'value', $event)" /></td>
-            <td><input :value="textValue(name, 'base_value')" @change="onOverrideScalar(name, 'base_value', $event)" /></td>
+            <td><input :value="textValue(name, 'match')" placeholder="匹配行" @change="setText(name, 'match', ($event.target as HTMLInputElement).value)" /></td>
+            <td><input :value="textValue(name, 'value')" placeholder="替换值" @change="onOverrideScalar(name, 'value', $event)" /></td>
+            <td><input :value="textValue(name, 'base_value')" placeholder="基准值" @change="onOverrideScalar(name, 'base_value', $event)" /></td>
             <td><input :value="textValue(name, 'reason')" @change="setText(name, 'reason', ($event.target as HTMLInputElement).value)" /></td>
             <td class="actions"><button class="icon-button" title="删除覆盖项" @click="removeRecord(name)">✕</button></td>
           </tr>
@@ -241,7 +240,6 @@ function onOverrideScalar(name: string, key: string, event: Event): void {
       <div class="form-row">
         <input v-model="newName" placeholder="覆盖项名，例如 uart1_baudrate" @keydown.enter="addRecord" />
         <button class="ghost" @click="addRecord">+ 添加覆盖项</button>
-        <span class="muted">match 定位唯一一行，value 必填；base_value 记录生成基准。</span>
       </div>
     </template>
   </div>

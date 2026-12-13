@@ -273,8 +273,6 @@ onBeforeUnmount(() => {
     <header class="page-head">
       <h1>状态机</h1>
       <div class="page-tools">
-        <span class="muted">{{ project.editTarget }} · {{ editTarget?.config }} · config/fsm/*.md</span>
-        <span v-if="dirty" class="muted">先保存或放弃草稿才能更改引用</span>
         <button class="ghost" :disabled="!dirty" @click="discard">放弃修改</button>
         <button class="ghost" @click="reload">重新加载</button>
         <button class="primary" :disabled="!dirty || saving" @click="write('save')">
@@ -335,11 +333,6 @@ onBeforeUnmount(() => {
           </div>
 
           <template v-else>
-            <p class="hint config-hint">
-              边标签里只有三种机器属性：when(条件) 是守卫，timeout(毫秒) 是源状态驻留超时，
-              via(动作...) 是这一跳的收尾动作；其余文字只是文档。
-            </p>
-
             <div class="fsm-body">
               <div class="fsm-editor">
                 <textarea

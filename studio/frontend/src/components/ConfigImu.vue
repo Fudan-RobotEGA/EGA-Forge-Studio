@@ -120,7 +120,6 @@ function remove(): void {
       <h2>
         <button class="ghost config-back" @click="emit('back')">← IMU（BMI088）</button>
         <span class="config-title">{{ name }}</span>
-        <small class="muted mono">{{ asString(device.type) }}</small>
       </h2>
     </header>
 
@@ -152,8 +151,6 @@ function remove(): void {
         <input :value="samplePeriod" placeholder="0.001" @change="onSamplePeriod" />
       </div>
     </div>
-
-    <p class="hint">安装方向必须与实车一致，否则姿态角会反过来；采样周期留空就用 0.001 秒。</p>
 
     <div class="config-actions">
       <button class="ghost danger" @click="remove">{{ pendingDelete ? "再点一次确认删除" : "删除这台设备" }}</button>

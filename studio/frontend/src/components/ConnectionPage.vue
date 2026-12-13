@@ -49,31 +49,25 @@ const diagnostics = computed(() => [
             <option value="">未选择</option>
             <option v-for="target in competitionTargets" :key="target.name" :value="target.name">{{ target.name }} · {{ target.config }}</option>
           </select>
-          <span class="muted">编辑目标 {{ project.editTarget || "未选择" }}</span>
         </div>
         <p v-if="!competitionTargets.length" class="hint">此工程只有 Bench 目标，无法使用 Debug 串口、变量读写或演示模式。</p>
-        <p v-else class="hint">调试只使用 competition 目标。切换调试目标会断开连接并清空当前数据。</p>
       </article>
 
       <template v-if="project.debugTarget">
       <article class="panel-card">
         <h2>串口</h2>
         <div class="form-row">
-          <select v-model="selectedPort" :disabled="status.connected || demoMode">
+          <select v-model="selectedPort" :disabled="status.connected || demoMode" :title="project.configuredPort ? `配置默认：${project.configuredPort}` : '串口'">
             <option value="" disabled>选择串口</option>
             <option v-for="port in ports" :key="port.path" :value="port.path">{{ port.path }}</option>
           </select>
-          <input v-model.number="baudrate" type="number" class="baud" :disabled="status.connected || demoMode" />
+          <input v-model.number="baudrate" type="number" class="baud" :disabled="status.connected || demoMode" :title="`配置默认：${project.configuredBaudrate} baud`" />
         </div>
         <div class="form-row">
           <button v-if="!status.connected" class="primary" @click="connect">连接</button>
           <button v-else @click="disconnect">断开</button>
           <button class="ghost" @click="refreshPorts" :disabled="status.connected">刷新端口</button>
         </div>
-        <p class="hint">
-          当前：{{ status.connected ? `${status.port} · ${status.baudrate}` : "未连接" }}<br />
-          配置默认：{{ project.configuredPort || "未指定" }} · {{ project.configuredBaudrate }} baud
-        </p>
       </article>
 
       <article class="panel-card">
@@ -81,12 +75,9 @@ const diagnostics = computed(() => [
         <div class="form-row">
           <label class="inline">
             <input type="checkbox" :checked="demoMode" @change="setDemo(($event.target as HTMLInputElement).checked)" />
-            生成合成遥测数据
+            模拟 50 Hz 遥测（无硬件调试）
           </label>
         </div>
-        <p class="hint">
-          打开后由上位机按 50 Hz 生成正弦遥测，用于在没有硬件时验证曲线交互。打开演示模式会先断开真实串口。
-        </p>
       </article>
 
       <article class="panel-card">
@@ -126,7 +117,6 @@ const diagnostics = computed(() => [
           <span v-for="field in debugInfo?.telemetryFields ?? []" :key="field" class="field-chip">{{ field }}</span>
           <span v-if="(debugInfo?.telemetryFields ?? []).length === 0" class="muted">未配置</span>
         </div>
-        <p class="hint">项目：{{ debugInfo?.projectRoot }}<br />目标：{{ debugInfo?.target }} · 变量 {{ debugInfo?.variableCount }} 项</p>
       </article>
       </template>
     </div>

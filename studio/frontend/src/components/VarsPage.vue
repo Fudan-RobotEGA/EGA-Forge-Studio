@@ -9,7 +9,7 @@ const live = () => status.value.connected && !demoMode.value;
     <header class="page-head">
       <h1>变量读写</h1>
       <div class="page-tools">
-        <small>{{ variables.length }} 项 · {{ live() ? "已连接" : demoMode ? "演示模式（无串口）" : "未连接" }}</small>
+        <small>{{ variables.length }} 项</small>
       </div>
     </header>
 

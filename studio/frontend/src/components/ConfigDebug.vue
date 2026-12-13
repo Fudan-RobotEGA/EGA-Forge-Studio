@@ -222,23 +222,13 @@ const isOn = asBoolean;
     </div>
 
     <template v-if="selected === 'flags'">
-      <div class="config-grid">
-        <div class="config-field">
-          <label>启用 Debug</label>
-          <label class="inline"><input type="checkbox" :checked="isOn(debug.enabled)" @change="setFlag('enabled', ($event.target as HTMLInputElement).checked)" />输出调试信息</label>
-        </div>
-        <div class="config-field">
-          <label>日志</label>
-          <label class="inline"><input type="checkbox" :checked="isOn(debug.log)" @change="setFlag('log', ($event.target as HTMLInputElement).checked)" />log_* 消息</label>
-        </div>
-        <div class="config-field">
-          <label>遥测</label>
-          <label class="inline"><input type="checkbox" :checked="isOn(debug.telemetry)" @change="setFlag('telemetry', ($event.target as HTMLInputElement).checked)" />telemetry 消息</label>
-        </div>
-        <div class="config-field">
-          <label>VarTable</label>
-          <label class="inline"><input type="checkbox" :checked="isOn(debug.vartable)" @change="setFlag('vartable', ($event.target as HTMLInputElement).checked)" />变量表读写</label>
-        </div>
+      <div class="form-row">
+        <label class="inline"><input type="checkbox" :checked="isOn(debug.enabled)" @change="setFlag('enabled', ($event.target as HTMLInputElement).checked)" />启用 Debug</label>
+        <label class="inline"><input type="checkbox" :checked="isOn(debug.log)" @change="setFlag('log', ($event.target as HTMLInputElement).checked)" />日志</label>
+        <label class="inline"><input type="checkbox" :checked="isOn(debug.telemetry)" @change="setFlag('telemetry', ($event.target as HTMLInputElement).checked)" />遥测</label>
+        <label class="inline"><input type="checkbox" :checked="isOn(debug.vartable)" @change="setFlag('vartable', ($event.target as HTMLInputElement).checked)" />VarTable</label>
+      </div>
+      <div class="config-grid" style="margin-top: 10px">
         <div class="config-field">
           <label>Debug 串口</label>
           <select :value="asString(debug.port)" @change="onPortChange">
@@ -247,7 +237,6 @@ const isOn = asBoolean;
           </select>
         </div>
       </div>
-      <p class="hint">关掉某一类不会删除它的定义，只是不再发送；改完保存会重新生成固件配置。</p>
     </template>
 
     <template v-else-if="selected === 'messages'">
@@ -269,7 +258,6 @@ const isOn = asBoolean;
       <div class="form-row">
         <input v-model="newMessage" placeholder="新消息名，例如 log_warn" @keydown.enter="addMessage" />
         <button class="ghost" @click="addMessage">+ 添加消息</button>
-        <span class="muted">ID 必须唯一，范围 0x00–0xff。</span>
       </div>
     </template>
 
@@ -305,7 +293,7 @@ const isOn = asBoolean;
         <input v-model="newField" placeholder="新字段名，例如 yaw_rate" @keydown.enter="addField" />
         <button class="ghost" :disabled="fieldNames.length >= 16" @click="addField">+ 添加字段</button>
         <span class="muted" :class="{ warn: totalBytes > TELEMETRY_BYTES_LIMIT }">
-          共 {{ totalBytes }} 字节 / 上限 {{ TELEMETRY_BYTES_LIMIT }}，顺序即编码顺序。
+          {{ totalBytes }} / {{ TELEMETRY_BYTES_LIMIT }} B
         </span>
       </div>
     </template>

@@ -251,7 +251,7 @@ onBeforeUnmount(() => {
       <span v-else>未连接</span>
       <span v-if="demoMode" class="badge demo">演示</span>
       <span class="spacer"></span>
-      <button v-if="project.name" class="muted project-summary" :title="project.root" @click="showDiagnostics(false)">{{ project.name }} · 编辑 {{ editTarget?.name || "未选择" }} · 调试 {{ project.debugTarget || "未选择" }} · Forge {{ project.forgeVersion }}</button>
+      <button v-if="project.name" class="muted project-summary" :title="project.root" @click="showDiagnostics(false)">{{ project.name }} · 编辑 {{ editTarget?.name || "未选择" }} · 调试 {{ project.debugTarget || "未选择" }}</button>
     </footer>
 
     <div v-if="moreOpen" class="menu-popup" :style="menuStyle" @click.stop>

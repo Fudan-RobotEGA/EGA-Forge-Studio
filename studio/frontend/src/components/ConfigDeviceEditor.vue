@@ -341,7 +341,6 @@ const isBoolean = asBoolean;
       <h2>
         <button class="ghost config-back" @click="emit('back')">← {{ info.label }}</button>
         <span class="config-title">{{ name }}</span>
-        <small class="muted mono">{{ asString(device.type) }}</small>
       </h2>
     </header>
 
@@ -408,10 +407,6 @@ const isBoolean = asBoolean;
           <input :value="asString(safety.timeout_ms)" @change="onSafetyTimeout" />
         </div>
       </div>
-      <p class="muted">
-        ignore 不检查；stop 只停这台设备并自行恢复（仅电机可选）；disable_all 在连续离线超过
-        safety.recovery.max_offline_ms 后关闭整机并重启：电机先按 stop 处理，传感器没有输出可停。
-      </p>
     </div>
 
     <div v-if="info.rxIds" class="config-subsection">
@@ -434,7 +429,6 @@ const isBoolean = asBoolean;
       </table>
       <div class="form-row">
         <button class="ghost" :disabled="rxIds.length >= 4" @click="addRxId">+ 添加一路</button>
-        <span class="muted">第 i 行对应命令帧的第 i 个槽位，只能写帧基址 + i，写 0 表示禁用该槽位；删行会让后续电机前移，所以这里只置零。</span>
       </div>
     </div>
 

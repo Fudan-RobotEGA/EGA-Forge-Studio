@@ -64,17 +64,6 @@ const SECTION_LABELS: Record<string, string> = {
   overrides: "覆盖项"
 };
 
-const SECTION_HINTS: Record<string, string> = {
-  overview: "这里是只读摘要；修改请到左侧具体分区，保存后才会写回 YAML 并重新生成文件。",
-  host: "host 对应上位机串口；port 留空表示按设备名自动挑选。",
-  devices: "左侧按设备类型添加；右侧概览里点「编辑」改端口、CAN ID 和协议字段。",
-  debug: "Debug 消息 ID 在固件里是广播的 1 字节标识，必须唯一；变量表生成 VarTable 读写接口。",
-  safety: "对应 safety 段。清空恢复参数即可使用固件默认值。",
-  daq: "对应 daq 段。启用采集时需要填齐四项，清空全部字段可移除该段。",
-  fsm: "这里列的是这个目标要构建的状态机；状态图本体在 config/fsm/<名字>.md，在「状态机」页编辑。",
-  overrides: "覆盖项用于给 CubeMX 等生成文件打字符串补丁，尽量少用。"
-};
-
 function namesOf(section: string): string[] {
   return Object.keys(asMap(store.draft[section]));
 }
@@ -573,8 +562,6 @@ onBeforeUnmount(() => {
         </aside>
 
         <section class="config-main">
-          <p class="hint config-hint">{{ SECTION_HINTS[store.section] }}</p>
-
           <div v-if="store.section === 'overview'" class="config-section">
             <header class="config-section-head">
               <h2>概览 <small class="muted">{{ project.editTarget }}</small></h2>
@@ -582,7 +569,6 @@ onBeforeUnmount(() => {
             <div class="config-grid">
               <div class="config-field"><label>配置文件</label><span class="config-static" :title="store.path">{{ editTarget?.config }}</span></div>
               <div class="config-field"><label>生成目录</label><span class="config-static" :title="editTarget?.generatedDir">{{ editTarget?.generatedDir }}</span></div>
-              <div class="config-field"><label>revision</label><span class="config-static mono">{{ store.revision.slice(0, 16) }}</span></div>
             </div>
 
             <div class="config-inventory">
@@ -698,7 +684,6 @@ onBeforeUnmount(() => {
                 <input :value="asString(host.timeout)" @change="setNumberField(host, 'timeout', $event, '0.1')" />
               </div>
             </div>
-            <p class="hint">上位机连接串口时使用这些参数；固件配置里没有对应项。</p>
           </div>
 
           <div v-else-if="store.section === 'devices'" class="config-section">
@@ -804,7 +789,7 @@ onBeforeUnmount(() => {
                 <span class="path">{{ problemPath(problem) }}</span><span>{{ problem.Message }}</span>
               </div>
             </div>
-            <p v-if="!dirty" class="hint">没有修改，改点什么就能看到 YAML 差异。</p>
+            <p v-if="!dirty" class="hint">暂无未保存修改。</p>
             <div v-else class="diff">
               <div v-for="(line, index) in previewDiff" :key="index" class="diff-line" :class="line.kind">
                 <span class="diff-mark">{{ line.kind === "add" ? "+" : line.kind === "del" ? "-" : " " }}</span><span class="diff-text">{{ line.text }}</span>

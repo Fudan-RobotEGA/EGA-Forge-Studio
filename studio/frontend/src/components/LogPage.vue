@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { backend } from "../api";
-import { buildLogJSONL, clearMessages, formatDeviceTime, formatId, MAX_MESSAGES, messages, showNotice } from "../studio";
+import { buildLogJSONL, clearMessages, formatDeviceTime, formatId, messages, showNotice } from "../studio";
 
 const LEVELS = ["DEBUG", "INFO", "WARN", "ERROR", "TELEMETRY", "VAR", "FRAME"];
 const LEVEL_COLORS: Record<string, string> = {
@@ -95,8 +95,7 @@ watch(
         <button @click="exportLogs">导出 JSONL</button>
         <button @click="clearMessages">清空</button>
         <small>
-          {{ filtered.length }} / {{ messages.length }}（上限 {{ MAX_MESSAGES }}）
-          <template v-if="visible.length < filtered.length">，仅显示最近 {{ visible.length }} 条</template>
+          {{ filtered.length }} / {{ messages.length }}<template v-if="visible.length < filtered.length"> · 显示最近 {{ visible.length }} 条</template>
         </small>
       </div>
     </header>

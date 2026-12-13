@@ -652,8 +652,7 @@ defineExpose({ refresh: () => nextTick(() => resize()) });
         <label class="inline" title="把任意 Debug 消息的载荷按字节拆成 消息名.bN 通道，用于没有遥测 schema 的自定义消息">
           <input type="checkbox" :checked="chartView.rawBytes" @change="onRawBytesChange" />原始字节
         </label>
-        <span class="muted">连线</span>
-        <select v-model="chartView.lineStyle">
+        <select v-model="chartView.lineStyle" title="连线方式" aria-label="连线方式">
           <option value="step">阶梯</option>
           <option value="linear">直线</option>
         </select>
@@ -701,8 +700,7 @@ defineExpose({ refresh: () => nextTick(() => resize()) });
     </div>
 
     <footer class="chart-foot">
-      <span class="muted">绘图区拖动 = 双向平移 · X/Y 轴拖动 = 单轴平移 · 对应轴滚轮 = 单轴缩放 · 双击/F 回到最新</span>
-      <span class="muted">{{ sampleRate }} 采样/秒 · 发送 {{ framesSentRate }}/秒 · 连线 {{ chartView.lineStyle === "step" ? "阶梯" : "直线" }} · 点数 {{ pointCount }}</span>
+      <span class="muted">{{ sampleRate }} Hz · 发送 {{ framesSentRate }}/s · {{ pointCount }} 点</span>
       <span class="current" v-if="latest">
         <b v-for="name in chartView.selected" :key="name" :style="{ color: colorOf(name) }">{{ channelLabel(name) }}={{ formatValue(latest.v[name]) }}</b>
       </span>

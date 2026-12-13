@@ -91,22 +91,6 @@ const visible = computed(() => (typeInfo.value ? rows.value.filter((row) => row.
 
 const ports = computed(() => (typeInfo.value ? portsFor(typeInfo.value) : []));
 
-const typeFields = computed<string[]>(() => {
-  const info = typeInfo.value;
-  if (!info) return [];
-  if (info.type === "bmi088") return ["板上 SPI", "安装方向 X/Z", "VQF 采样周期"];
-  const list: string[] = [];
-  if (info.ports === "can") list.push("端口 can1–can3");
-  if (info.ports === "uart") list.push("端口 uart1/2/3/5/7/10");
-  if (info.ports === "any") list.push("端口 CAN 或 UART");
-  if (info.models.length > 0) list.push("型号 " + info.models.length + " 种");
-  if (info.txId) list.push("发送 ID");
-  if (info.rxId) list.push("接收 ID");
-  if (info.rxIds) list.push("接收 ID ×4");
-  if (info.protocol) list.push("协议字段表");
-  return list;
-});
-
 const problems = computed(() => {
   const info = typeInfo.value;
   if (!info) return props.problems;
@@ -204,7 +188,6 @@ function remove(name: string): void {
       <header class="config-section-head">
         <h2>设备 <small class="muted">{{ rows.length }} 台</small></h2>
       </header>
-      <p class="hint">左侧按类型添加设备；行内「编辑」改端口、ID 和协议字段。</p>
 
       <table class="config-table config-overview-table">
         <thead>
@@ -234,12 +217,8 @@ function remove(name: string): void {
 
     <template v-else>
       <header class="config-section-head">
-        <h2>{{ typeInfo.label }} <small class="muted">{{ visible.length }} 台</small> <small class="muted mono">{{ typeInfo.type }}</small></h2>
+        <h2>{{ typeInfo.label }} <small class="muted">{{ visible.length }} 台</small></h2>
       </header>
-
-      <div class="config-chips">
-        <span v-for="field in typeFields" :key="field" class="config-chip static">{{ field }}</span>
-      </div>
 
       <div v-if="problems.length" class="config-problems">
         <div v-for="problem in problems" :key="problem.Path + problem.Message" class="config-problem">
@@ -294,15 +273,12 @@ function remove(name: string): void {
         </tbody>
       </table>
 
-      <div class="config-subsection">
+      <div v-if="!isImu || visible.length === 0" class="config-subsection">
         <h3>{{ isImu ? "板载 IMU" : "新增 " + typeInfo.label }}</h3>
         <template v-if="isImu">
-          <div v-if="visible.length === 0" class="form-row config-add-row">
+          <div class="form-row config-add-row">
             <button class="primary" @click="addDevice">添加 IMU</button>
           </div>
-          <p class="hint">
-            板上 BMI088 由 SPI 直连，只能有一台实例。添加后可以改安装方向和 VQF 周期；删掉它固件就不再初始化 IMU。
-          </p>
         </template>
         <template v-else>
           <div class="form-row config-add-row">
@@ -315,7 +291,6 @@ function remove(name: string): void {
             </select>
             <button class="primary" @click="addDevice">添加</button>
           </div>
-          <p class="hint">名字留空就用 {{ suggestion }}；添加后进入编辑器填 ID 和其余字段。</p>
         </template>
       </div>
     </template>
