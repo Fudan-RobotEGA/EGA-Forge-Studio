@@ -278,7 +278,7 @@ type sidecar struct {
 func openSidecar(path string) *sidecar {
 	file, err := os.Create(path)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "无法写日志文件 %s: %v（只回显到终端）\n", path, err)
+		fmt.Fprintln(os.Stderr, utils.FormatStatus("WARN", fmt.Sprintf("无法写日志文件 %s: %v（只回显到终端）", path, err)))
 		return &sidecar{}
 	}
 	return &sidecar{file: file}

@@ -100,11 +100,11 @@ func newBenchRunCommand(settings *utils.Options) *cobra.Command {
 				experiment.FinishedAt = time.Now()
 				experiment.Failures = failures
 				if err := bench.SaveExperiment(baseDir, experiment); err != nil {
-					fmt.Fprintf(os.Stderr, "保存实验汇总失败：%v\n", err)
+					fmt.Fprintln(os.Stderr, utils.FormatStatus("WARN", fmt.Sprintf("保存实验汇总失败：%v", err)))
 					return
 				}
 				if err := bench.WriteExperimentReport(baseDir, experiment); err != nil {
-					fmt.Fprintf(os.Stderr, "渲染实验报告失败：%v\n", err)
+					fmt.Fprintln(os.Stderr, utils.FormatStatus("WARN", fmt.Sprintf("渲染实验报告失败：%v", err)))
 					return
 				}
 				fmt.Printf("实验汇总 %s\n", bench.ExperimentPath(baseDir))
@@ -206,7 +206,7 @@ func newBenchRunCommand(settings *utils.Options) *cobra.Command {
 				if err := bench.SaveBaseline(baselinePath, baseline); err != nil {
 					return err
 				}
-				fmt.Printf("基线已建立 %s（%d 轮）\n", baselinePath, len(runs))
+				fmt.Println(utils.FormatStatus("OK", fmt.Sprintf("基线已建立 %s（%d 轮）", baselinePath, len(runs))))
 				experiment.Baseline = &baseline
 			case baselineErr != nil:
 				return baselineErr
@@ -378,7 +378,7 @@ func verdictSummary(analysis bench.Analysis) string {
 
 func printDriftTable(drifts []bench.Drift, baseline bench.Baseline, compared, skipped int) {
 	if len(drifts) == 0 {
-		fmt.Println("基线里没有可比较的指标")
+		fmt.Println(utils.FormatStatus("INFO", "基线里没有可比较的指标"))
 		return
 	}
 	rows := make([][]string, 0, len(drifts))

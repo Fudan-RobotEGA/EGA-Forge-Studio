@@ -34,7 +34,7 @@ func NewDeviceCommand(settings *utils.Options) *cobra.Command {
 				return encoder.Encode(ports)
 			case "human":
 				if len(ports) == 0 {
-					fmt.Println("未发现串口设备")
+					fmt.Println(utils.FormatStatus("INFO", "未发现串口设备"))
 					return nil
 				}
 				rows := make([][]string, 0, len(ports))

@@ -290,7 +290,7 @@ func syncProject(manifest *config.Manifest, opts syncOptions) error {
 			return err
 		}
 		if !confirmed {
-			fmt.Println("已取消同步。")
+			fmt.Println(utils.FormatStatus("INFO", "已取消同步。"))
 			return nil
 		}
 	}

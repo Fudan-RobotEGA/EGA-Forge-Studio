@@ -153,11 +153,11 @@ func runInit(out io.Writer, in io.Reader, settings *utils.Options, opts initComm
 	p := initPrompt{out: out, in: bufio.NewReader(in)}
 	var files []string
 	if st.Mode == projectinit.ModeRobot {
-		fmt.Fprintf(out, "当前目录已是 EGA-Forge 业务项目：%s（框架版本 %s，默认目标 %s），无需重复初始化。\n", st.Manifest.Project.Name, st.Manifest.Forge.Version, st.Manifest.Targets.Default)
+		fmt.Fprintln(out, utils.FormatStatus("INFO", fmt.Sprintf("当前目录已是 EGA-Forge 业务项目：%s（框架版本 %s，默认目标 %s），无需重复初始化。", st.Manifest.Project.Name, st.Manifest.Forge.Version, st.Manifest.Targets.Default)))
 	} else {
 		files, err = initializeLocal(p, st, settings.CLIVersion, opts)
 		if errors.Is(err, errInitCanceled) {
-			fmt.Fprintln(out, "已取消初始化。")
+			fmt.Fprintln(out, utils.FormatStatus("INFO", "已取消初始化。"))
 			return nil
 		}
 		if err != nil {
@@ -169,7 +169,7 @@ func runInit(out io.Writer, in io.Reader, settings *utils.Options, opts initComm
 	}
 	err = publishInit(p, st, opts, files)
 	if errors.Is(err, errInitCanceled) {
-		fmt.Fprintln(out, "已取消发布，保留本地项目。")
+		fmt.Fprintln(out, utils.FormatStatus("INFO", "已取消发布，保留本地项目。"))
 		return nil
 	}
 	return err
@@ -307,7 +307,7 @@ func fetchInitTemplate(out io.Writer, upstream, version string) (string, string,
 	if err := doctor.RequireTools(doctor.ToolCategorySync); err != nil {
 		return "", "", err
 	}
-	fmt.Fprintln(out, "正在查询 EGA-Forge 稳定版本...")
+	fmt.Fprintln(out, utils.FormatStatus("INFO", "正在查询 EGA-Forge 稳定版本..."))
 	tags, err := listStableTagsWithin(".", upstream, updateGitTimeout)
 	if err != nil {
 		return "", "", err
@@ -322,7 +322,7 @@ func fetchInitTemplate(out io.Writer, upstream, version string) (string, string,
 	if compareVersionTags(tag, versionTag{minor: 5}) < 0 {
 		return "", "", errors.New("初始化需要 v0.5.0 或更新的模板")
 	}
-	fmt.Fprintf(out, "正在获取模板 %s...\n", tag.name)
+	fmt.Fprintln(out, utils.FormatStatus("INFO", fmt.Sprintf("正在获取模板 %s...", tag.name)))
 	stage, err := fetchUpstreamTagToTemp(upstream, tag.name)
 	return stage, tag.name, err
 }

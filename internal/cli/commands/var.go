@@ -39,7 +39,7 @@ func newVarListCommand(settings *utils.Options) *cobra.Command {
 			}
 			entries := cfg.VariableEntries()
 			if len(entries) == 0 {
-				fmt.Println("没有配置变量")
+				fmt.Println(utils.FormatStatus("INFO", "没有配置变量"))
 				return nil
 			}
 			rows := make([][]string, 0, len(entries))

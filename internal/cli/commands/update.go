@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"egaforge/studio/internal/cli/utils"
 	"egaforge/studio/internal/update"
 )
 
@@ -90,6 +91,9 @@ func runSelfUpdateWithDependencies(cmd *cobra.Command, req selfUpdateRequest, de
 		return fmt.Errorf("当前平台 %s/%s 暂不提供预编译 Release 资产，请从源码构建", deps.goos, deps.goarch)
 	}
 
+	if strings.TrimSpace(req.Requested) == "" {
+		_, _ = fmt.Fprintln(out, utils.FormatStatus("INFO", "正在查询最新版本..."))
+	}
 	tag, err := deps.resolveTag(req.Requested)
 	if err != nil {
 		return err
@@ -125,25 +129,25 @@ func runSelfUpdateWithDependencies(cmd *cobra.Command, req selfUpdateRequest, de
 			updateStudio = req.WithStudio || req.Force || req.Requested != "" || !studioComparable || studioCmp < 0
 		}
 	} else if req.WithStudio && !studioSupported {
-		_, _ = fmt.Fprintf(out, "当前平台 %s/%s 暂不提供 EGA-Studio 桌面端预编译资产，已跳过桌面端更新。\n", deps.goos, deps.goarch)
+		_, _ = fmt.Fprintln(out, utils.FormatStatus("SKIP", fmt.Sprintf("当前平台 %s/%s 暂不提供 EGA-Studio 桌面端预编译资产，已跳过桌面端更新。", deps.goos, deps.goarch)))
 	}
 
 	if req.CheckOnly {
 		_, _ = fmt.Fprintf(out, "当前版本：%s (%s/%s)\n", req.CurrentVersion, deps.goos, deps.goarch)
 		_, _ = fmt.Fprintf(out, "目标版本：%s\n", tag)
 		if updateCLI || updateStudio {
-			_, _ = fmt.Fprintf(out, "有组件需要安装或更新到 %s。\n", tag)
+			_, _ = fmt.Fprintln(out, utils.FormatStatus("INFO", fmt.Sprintf("有组件需要安装或更新到 %s。", tag)))
 		} else {
-			_, _ = fmt.Fprintln(out, "当前已是最新版本。")
+			_, _ = fmt.Fprintln(out, utils.FormatStatus("OK", "当前已是最新版本。"))
 		}
 		return nil
 	}
 	if !updateCLI && !updateStudio {
-		_, _ = fmt.Fprintf(out, "当前版本 %s 已是最新（最新 Release：%s）；如需强制重装请加 --force。\n", req.CurrentVersion, tag)
+		_, _ = fmt.Fprintln(out, utils.FormatStatus("OK", fmt.Sprintf("当前版本 %s 已是最新（最新 Release：%s）；如需强制重装请加 --force。", req.CurrentVersion, tag)))
 		return nil
 	}
 
-	_, _ = fmt.Fprintf(out, "正在获取 %s 的校验清单...\n", tag)
+	_, _ = fmt.Fprintln(out, utils.FormatStatus("INFO", fmt.Sprintf("正在获取 %s 的校验清单...", tag)))
 	checksums, err := deps.fetchChecksums(tag)
 	if err != nil {
 		return err
@@ -154,7 +158,7 @@ func runSelfUpdateWithDependencies(cmd *cobra.Command, req selfUpdateRequest, de
 		if err != nil {
 			return err
 		}
-		_, _ = fmt.Fprintf(out, "正在下载并更新 EGA-CLI（%s）...\n", cliAsset)
+		_, _ = fmt.Fprintln(out, utils.FormatStatus("INFO", fmt.Sprintf("正在下载并更新 EGA-CLI（%s）...", cliAsset)))
 		if err := deps.install(update.SelfUpdateAssetOptions{
 			Tag: tag, AssetName: cliAsset, ExpectedHash: checksums[cliAsset],
 			TargetPath: cliTarget, CacheDir: filepath.Join(egaHome, "cli", "cache"),
@@ -162,11 +166,11 @@ func runSelfUpdateWithDependencies(cmd *cobra.Command, req selfUpdateRequest, de
 		}); err != nil {
 			return err
 		}
-		_, _ = fmt.Fprintf(out, "已更新 EGA-CLI 到 %s（%s）\n", tag, cliTarget)
+		_, _ = fmt.Fprintln(out, utils.FormatStatus("OK", fmt.Sprintf("已更新 EGA-CLI 到 %s（%s）", tag, cliTarget)))
 	}
 
 	if updateStudio {
-		_, _ = fmt.Fprintf(out, "正在下载并更新 EGA-Studio（%s）...\n", studioAsset)
+		_, _ = fmt.Fprintln(out, utils.FormatStatus("INFO", fmt.Sprintf("正在下载并更新 EGA-Studio（%s）...", studioAsset)))
 		if err := deps.install(update.SelfUpdateAssetOptions{
 			Tag: tag, AssetName: studioAsset, ExpectedHash: checksums[studioAsset],
 			TargetPath: studioTarget, CacheDir: filepath.Join(egaHome, "studio", "cache"),
@@ -177,7 +181,7 @@ func runSelfUpdateWithDependencies(cmd *cobra.Command, req selfUpdateRequest, de
 		if err := os.WriteFile(studioVersionPath, []byte(tag+"\n"), 0o644); err != nil {
 			return fmt.Errorf("记录 EGA-Studio 安装版本失败，请重新运行 ega update：%w", err)
 		}
-		_, _ = fmt.Fprintf(out, "已更新 EGA-Studio 到 %s（%s）\n", tag, studioTarget)
+		_, _ = fmt.Fprintln(out, utils.FormatStatus("OK", fmt.Sprintf("已更新 EGA-Studio 到 %s（%s）", tag, studioTarget)))
 	}
 
 	return nil

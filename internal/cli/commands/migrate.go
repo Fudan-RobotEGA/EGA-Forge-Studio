@@ -100,7 +100,7 @@ func runMigrate(out io.Writer, settings *utils.Options, opts migrateCommandOptio
 	if url == "" {
 		url = config.DefaultUpstream
 	}
-	_, _ = fmt.Fprintf(out, "正在查询上游 EGA-Forge 稳定版本（%s）...\n", url)
+	_, _ = fmt.Fprintln(out, utils.FormatStatus("INFO", fmt.Sprintf("正在查询上游 EGA-Forge 稳定版本（%s）...", url)))
 	tags, err := listStableTagsWithin(root, url, updateGitTimeout)
 	if err != nil {
 		return err
@@ -117,7 +117,7 @@ func runMigrate(out io.Writer, settings *utils.Options, opts migrateCommandOptio
 		return fmt.Errorf("迁移目标版本 %s 过旧，必须 >= v0.5.0（包含 egaproject.toml 新版结构）。", targetTag.name)
 	}
 
-	_, _ = fmt.Fprintf(out, "正在拉取目标版本 %s 以生成迁移计划...\n", targetTag.name)
+	_, _ = fmt.Fprintln(out, utils.FormatStatus("INFO", fmt.Sprintf("正在拉取目标版本 %s 以生成迁移计划...", targetTag.name)))
 	stagingDir, err := fetchUpstreamTagToTemp(url, targetTag.name)
 	if err != nil {
 		return err
@@ -131,7 +131,7 @@ func runMigrate(out io.Writer, settings *utils.Options, opts migrateCommandOptio
 	printMigratePlan(out, plan)
 
 	if opts.DryRun {
-		_, _ = fmt.Fprintln(out, "\n以上为迁移预览（--dry-run），未修改任何文件。确认无误后去掉 --dry-run 执行迁移。")
+		_, _ = fmt.Fprintf(out, "\n%s\n", utils.FormatStatus("INFO", "以上为迁移预览（--dry-run），未修改任何文件。确认无误后去掉 --dry-run 执行迁移。"))
 		return nil
 	}
 
@@ -141,7 +141,7 @@ func runMigrate(out io.Writer, settings *utils.Options, opts migrateCommandOptio
 			return confirmErr
 		}
 		if !confirmed {
-			_, _ = fmt.Fprintln(out, "已取消迁移。")
+			_, _ = fmt.Fprintln(out, utils.FormatStatus("INFO", "已取消迁移。"))
 			return nil
 		}
 	}
@@ -176,7 +176,7 @@ func runMigrate(out io.Writer, settings *utils.Options, opts migrateCommandOptio
 	}
 
 	// 自动运行离线工程诊断，验证迁移结果。
-	_, _ = fmt.Fprintln(out, "\n正在运行工程诊断验证迁移结果...")
+	_, _ = fmt.Fprintf(out, "\n%s\n", utils.FormatStatus("INFO", "正在运行工程诊断验证迁移结果..."))
 	cliVersion := ""
 	if settings != nil {
 		cliVersion = settings.CLIVersion
@@ -192,7 +192,7 @@ func runMigrate(out io.Writer, settings *utils.Options, opts migrateCommandOptio
 	printDoctorHumanReport(out, docReport, false, false)
 
 	if opts.Build {
-		_, _ = fmt.Fprintf(out, "\n正在验证默认目标 %s 编译...\n", plan.DefaultTarget)
+		_, _ = fmt.Fprintf(out, "\n%s\n", utils.FormatStatus("INFO", fmt.Sprintf("正在验证默认目标 %s 编译...", plan.DefaultTarget)))
 		if err := buildMigratedDefaultTarget(plan.Root, plan.DefaultTarget, cliVersion); err != nil {
 			return fmt.Errorf("迁移已完成，但默认目标 %s 编译验证失败：%w", plan.DefaultTarget, err)
 		}
