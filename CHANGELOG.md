@@ -2,6 +2,12 @@
 
 本文件记录 EGA-Forge Studio（`EGA-CLI` 与 `EGA-Studio`）的独立发布变更。
 
+## 0.6.8
+
+- 统一 EGA-Studio 本地配置、运行状态与 WebView2 缓存目录至 `~/.ega/studio/`（支持 `EGA_HOME` 覆盖）：主题与曲线偏好（原始字节开关、连线方式、时间窗口）原子持久化到 `settings.json`，窗口几何与最近工程列表持久化到 `state.json`（兼容从旧 `window.json` 自动迁移窗口位置与尺寸），WebView2 数据目录迁至 `~/.ega/studio/webview`。
+- 在 EGA-Studio 左下角「⋯」弹出菜单新增「最近工程」快速切换入口（最多保留 5 个有效工程，自动按路径去重并过滤已删除目录），优化菜单溢出滚动与长工程名省略排版。
+- 精简 EGA-Studio 各页面冗余的次级标签、静态提示语与底部状态栏信息，界面展示更紧凑清晰。
+
 ## 0.6.7
 
 - 修复 `ega doctor` 在 Windows 上解析 `PATH` 时的误报问题：忽略当前工作目录中的同名文件（如旧版工程残留的 `ega.cmd`），避免触发 `exec.ErrDot` 而跳过 `PATH` 查找导致误报工具缺失。
