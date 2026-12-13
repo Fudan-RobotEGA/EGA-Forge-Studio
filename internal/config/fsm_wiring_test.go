@@ -97,36 +97,22 @@ func TestCheckFsmWiringReportsMissingLines(t *testing.T) {
 	}
 }
 
-func TestCheckFsmWiringAcceptsWiredProject(t *testing.T) {
+func TestCheckFsmWiringAcceptsWiredAndStaleLines(t *testing.T) {
 	robot := strings.Replace(fsmWiringRobot,
 		"#include \"generated/device_instances_generated.hpp\"",
 		"#include \"generated/device_instances_generated.hpp\"\n"+FsmRobotsInclude, 1)
 	robot = strings.Replace(robot, "EGA_ROBOT_DEVICE_MEMBERS",
 		"EGA_ROBOT_DEVICE_MEMBERS\n\n        "+FsmMembersMacro, 1)
 	update := strings.Replace(fsmWiringUpdate, "    {", "    {\n        "+FsmStepCall, 1)
-	root := fsmWiringProject(t, "fsm:\n  - probe\n", robot, update)
-	if problems := fsmWiringProblems(t, root); len(problems) > 0 {
-		t.Errorf("接齐了就不该有问题:\n%s", fsmProblemTexts(problems))
+	for _, fsmYAML := range []string{"fsm:\n  - probe\n", ""} {
+		root := fsmWiringProject(t, fsmYAML, robot, update)
+		if problems := fsmWiringProblems(t, root); len(problems) > 0 {
+			t.Errorf("fsm=%q 不该有问题:\n%s", fsmYAML, fsmProblemTexts(problems))
+		}
 	}
 }
 
-func TestCheckFsmWiringAcceptsStaleLines(t *testing.T) {
-	// 配置不再引用状态机，应用侧却还留着接线：聚合头照样生成，
-	// 成员宏展开为空、step 空转，编译过得去。
-	robot := strings.Replace(fsmWiringRobot,
-		"#include \"generated/device_instances_generated.hpp\"",
-		"#include \"generated/device_instances_generated.hpp\"\n"+FsmRobotsInclude, 1)
-	robot = strings.Replace(robot, "EGA_ROBOT_DEVICE_MEMBERS",
-		"EGA_ROBOT_DEVICE_MEMBERS\n\n        "+FsmMembersMacro, 1)
-	update := strings.Replace(fsmWiringUpdate, "    {", "    {\n        "+FsmStepCall, 1)
-	root := fsmWiringProject(t, "", robot, update)
-	if problems := fsmWiringProblems(t, root); len(problems) > 0 {
-		t.Errorf("残留接线不算问题:\n%s", fsmProblemTexts(problems))
-	}
-}
-
-func TestCheckFsmSourceWiringIgnoresMissingActions(t *testing.T) {
-	// 生成器用它当闸门：动作类骨架正是它自己要补的东西，不能因此把自己堵死。
+func TestCheckFsmWiringMissingActionsDifference(t *testing.T) {
 	root := fsmWiringProject(t, "fsm:\n  - probe\n", fsmWiringRobot, fsmWiringUpdate)
 	if err := os.Remove(filepath.Join(root, "app", "fsm", "probe_actions.hpp")); err != nil {
 		t.Fatalf("删除动作骨架失败: %v", err)
@@ -135,23 +121,13 @@ func TestCheckFsmSourceWiringIgnoresMissingActions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("加载配置失败: %v", err)
 	}
-	texts := fsmProblemTexts(CheckFsmSourceWiring(loaded))
-	if strings.Contains(texts, "动作类骨架不存在") {
-		t.Errorf("只查接线三行，不该提动作骨架:\n%s", texts)
+	sourceTexts := fsmProblemTexts(CheckFsmSourceWiring(loaded))
+	if strings.Contains(sourceTexts, "动作类骨架不存在") || !strings.Contains(sourceTexts, FsmRobotsInclude) {
+		t.Errorf("CheckFsmSourceWiring 应只报接线缺失，不报动作骨架:\n%s", sourceTexts)
 	}
-	if !strings.Contains(texts, FsmRobotsInclude) {
-		t.Errorf("接线缺失还是得报出来:\n%s", texts)
-	}
-}
-
-func TestCheckFsmWiringReportsMissingActions(t *testing.T) {
-	root := fsmWiringProject(t, "fsm:\n  - probe\n", fsmWiringRobot, fsmWiringUpdate)
-	if err := os.Remove(filepath.Join(root, "app", "fsm", "probe_actions.hpp")); err != nil {
-		t.Fatalf("删除动作骨架失败: %v", err)
-	}
-	texts := fsmProblemTexts(fsmWiringProblems(t, root))
-	if !strings.Contains(texts, "动作类骨架不存在") {
-		t.Errorf("应当报出动作骨架缺失:\n%s", texts)
+	fullTexts := fsmProblemTexts(CheckFsmWiring(loaded))
+	if !strings.Contains(fullTexts, "动作类骨架不存在") {
+		t.Errorf("CheckFsmWiring 应当报出动作骨架缺失:\n%s", fullTexts)
 	}
 }
 

@@ -7,24 +7,8 @@ import (
 	"testing"
 )
 
-// processEnvironment 把临时目录指到工程内的 build/temp，避免受限终端里
-// 编译器读不到 %TEMP% 而直接失败。
+// processEnvironment 把临时目录指到工程内的 build/temp，并规范化相对路径。
 func TestProcessEnvironmentRedirectsTemp(t *testing.T) {
-	root := t.TempDir()
-	environment := processEnvironment(root)
-
-	want := filepath.Join(root, "build", "temp")
-	if info, err := os.Stat(want); err != nil || !info.IsDir() {
-		t.Fatalf("build/temp 没有创建: %v", err)
-	}
-	for _, key := range []string{"TMP", "TEMP", "TMPDIR"} {
-		if got := lastValue(environment, key); got != want {
-			t.Fatalf("%s = %q，期望 %q", key, got, want)
-		}
-	}
-}
-
-func TestProcessEnvironmentNormalizesRelativeRoot(t *testing.T) {
 	workspace := t.TempDir()
 	project := filepath.Join(workspace, "forge")
 	if err := os.MkdirAll(project, 0o755); err != nil {
@@ -32,12 +16,17 @@ func TestProcessEnvironmentNormalizesRelativeRoot(t *testing.T) {
 	}
 	t.Chdir(workspace)
 
-	environment := processEnvironment("forge")
 	want := filepath.Join(project, "build", "temp")
-	for _, key := range []string{"TMP", "TEMP", "TMPDIR"} {
-		got := lastValue(environment, key)
-		if !filepath.IsAbs(got) || got != want {
-			t.Fatalf("%s = %q，期望绝对路径 %q", key, got, want)
+	for _, input := range []string{project, "forge"} {
+		environment := processEnvironment(input)
+		if info, err := os.Stat(want); err != nil || !info.IsDir() {
+			t.Fatalf("build/temp 没有创建: %v", err)
+		}
+		for _, key := range []string{"TMP", "TEMP", "TMPDIR"} {
+			got := lastValue(environment, key)
+			if !filepath.IsAbs(got) || got != want {
+				t.Fatalf("input=%q %s = %q，期望 %q", input, key, got, want)
+			}
 		}
 	}
 }

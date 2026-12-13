@@ -11,29 +11,10 @@ import (
 	"egaforge/studio/internal/config"
 )
 
-func writeMigrateTestFile(t *testing.T, root, rel, content string) {
-	t.Helper()
-	full := filepath.Join(root, filepath.FromSlash(rel))
-	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func runMigrateTestGit(t *testing.T, dir string, args ...string) {
-	t.Helper()
-	res, err := gitCapture(dir, updateGitTimeout, nil, args...)
-	if err != nil || res.code != 0 {
-		t.Fatalf("git %v 失败: err=%v code=%d stderr=%s", args, err, res.code, res.stderr)
-	}
-}
-
 func newMigrateCLIUpstream(t *testing.T) string {
 	t.Helper()
 	upstream := t.TempDir()
-	writeMigrateTestFile(t, upstream, config.ManifestFileName, `manifest_version = 1
+	writeTestFile(t, upstream, config.ManifestFileName, `manifest_version = 1
 [project]
 name = "EGA-Forge"
 type = "forge"
@@ -60,38 +41,38 @@ generated_dir = "app/generated/"
 preset = "arm-release"
 debug_preset = "arm-debug"
 `)
-	writeMigrateTestFile(t, upstream, "CMakeLists.txt", "# new 0.5.0\n")
-	writeMigrateTestFile(t, upstream, "CMakePresets.json", `{"version":6,"configurePresets":[{"name":"arm-release"},{"name":"arm-debug"}],"buildPresets":[{"name":"arm-release","configurePreset":"arm-release"},{"name":"arm-debug","configurePreset":"arm-debug"}]}`)
-	writeMigrateTestFile(t, upstream, "_egadapter/bsp/dwt.hpp", "#pragma once\n")
-	writeMigrateTestFile(t, upstream, "_cmake/arm.cmake", "# cmake\n")
-	writeMigrateTestFile(t, upstream, "_third_party/hal.c", "// hal\n")
-	writeMigrateTestFile(t, upstream, "_bench/main.cpp", "int main(){return 0;}\n")
-	writeMigrateTestFile(t, upstream, "config/project.schema.yaml", "schema: 1\n")
+	writeTestFile(t, upstream, "CMakeLists.txt", "# new 0.5.0\n")
+	writeTestFile(t, upstream, "CMakePresets.json", `{"version":6,"configurePresets":[{"name":"arm-release"},{"name":"arm-debug"}],"buildPresets":[{"name":"arm-release","configurePreset":"arm-release"},{"name":"arm-debug","configurePreset":"arm-debug"}]}`)
+	writeTestFile(t, upstream, "_egadapter/bsp/dwt.hpp", "#pragma once\n")
+	writeTestFile(t, upstream, "_cmake/arm.cmake", "# cmake\n")
+	writeTestFile(t, upstream, "_third_party/hal.c", "// hal\n")
+	writeTestFile(t, upstream, "_bench/main.cpp", "int main(){return 0;}\n")
+	writeTestFile(t, upstream, "config/project.schema.yaml", "schema: 1\n")
 
-	runMigrateTestGit(t, upstream, "init", "--quiet")
+	gitIn(t, upstream, "init", "--quiet")
 	initSyncTestGitEnv(t)
-	runMigrateTestGit(t, upstream, "add", ".")
-	runMigrateTestGit(t, upstream, "commit", "-m", "v0.5.0")
-	runMigrateTestGit(t, upstream, "tag", "v0.5.0")
+	gitIn(t, upstream, "add", ".")
+	gitIn(t, upstream, "commit", "-m", "v0.5.0")
+	gitIn(t, upstream, "tag", "v0.5.0")
 	return upstream
 }
 
 func newMigrateCLILegacyRepo(t *testing.T) string {
 	t.Helper()
 	project := t.TempDir()
-	writeMigrateTestFile(t, project, "VERSION", "0.4.2\n")
-	writeMigrateTestFile(t, project, "CMakeLists.txt", "# old 0.4.2\n")
-	writeMigrateTestFile(t, project, "_ega/bsp/dwt.hpp", "#pragma once\n")
-	writeMigrateTestFile(t, project, "_cmake/arm.cmake", "# old\n")
-	writeMigrateTestFile(t, project, "_third_party/hal.c", "// old\n")
-	writeMigrateTestFile(t, project, "config/schema/project.schema.yaml", "old: 1\n")
-	writeMigrateTestFile(t, project, "config/targets/robot.yaml", "schema_version: 1\ndevices: {}\n")
-	writeMigrateTestFile(t, project, "app/main_user.cpp", "#include \"_ega/bsp/dwt.hpp\"\n")
+	writeTestFile(t, project, "VERSION", "0.4.2\n")
+	writeTestFile(t, project, "CMakeLists.txt", "# old 0.4.2\n")
+	writeTestFile(t, project, "_ega/bsp/dwt.hpp", "#pragma once\n")
+	writeTestFile(t, project, "_cmake/arm.cmake", "# old\n")
+	writeTestFile(t, project, "_third_party/hal.c", "// old\n")
+	writeTestFile(t, project, "config/schema/project.schema.yaml", "old: 1\n")
+	writeTestFile(t, project, "config/targets/robot.yaml", "schema_version: 1\ndevices: {}\n")
+	writeTestFile(t, project, "app/main_user.cpp", "#include \"_ega/bsp/dwt.hpp\"\n")
 
-	runMigrateTestGit(t, project, "init", "--quiet")
+	gitIn(t, project, "init", "--quiet")
 	initSyncTestGitEnv(t)
-	runMigrateTestGit(t, project, "add", ".")
-	runMigrateTestGit(t, project, "commit", "-m", "init legacy")
+	gitIn(t, project, "add", ".")
+	gitIn(t, project, "commit", "-m", "init legacy")
 	return project
 }
 
@@ -116,7 +97,7 @@ func TestRunMigrateDryRunDirtyGuardAndApply(t *testing.T) {
 	}
 
 	// 2. 工作区脏改动时默认拒绝迁移
-	writeMigrateTestFile(t, project, "app/dirty.txt", "uncommitted")
+	writeTestFile(t, project, "app/dirty.txt", "uncommitted")
 	if err := runMigrate(&bytes.Buffer{}, settings, migrateCommandOptions{
 		Yes:         true,
 		UpstreamURL: upstream,

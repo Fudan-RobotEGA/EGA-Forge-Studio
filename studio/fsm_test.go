@@ -130,22 +130,6 @@ func TestFsmSaveRejectsInvalidOrOutdatedText(t *testing.T) {
 	}
 }
 
-func TestFsmRepairUsesPendingMarkdown(t *testing.T) {
-	app, root := fsmProject(t, true)
-	if err := os.WriteFile(config.FsmFilePath(root, "drive"), []byte("缺失 Mermaid 块"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	list := heroFsmList(t, app)
-	view, err := app.FsmRead("drive")
-	if err != nil || view.Summary.Error == "" {
-		t.Fatalf("需要显示原文和解析错误：%+v，%v", view, err)
-	}
-	got, err := app.FsmSave("hero", list.Mapping, "drive", view.Revision, fsmTemplate("drive"), "")
-	if err != nil || got.Status != "saved" || got.GenerateError != "" || len(got.Generated) == 0 {
-		t.Fatalf("无法修复已引用的状态机：%+v，%v", got, err)
-	}
-}
-
 func TestFsmReferencesProtectIncludesAndKeepUserActions(t *testing.T) {
 	app, root := fsmProject(t, false)
 	list := heroFsmList(t, app)

@@ -96,4 +96,7 @@ func TestLoadAndResolvePresets(t *testing.T) {
 	if buildCfg, err := p.BuildConfiguration("release"); err != nil || buildCfg != "release" {
 		t.Fatalf("BuildConfiguration(release) = %q, %v", buildCfg, err)
 	}
+	if _, err := Load(t.TempDir()); err == nil || !strings.Contains(err.Error(), "CMakePresets.json") {
+		t.Fatalf("缺少 CMakePresets.json 时应报错: %v", err)
+	}
 }

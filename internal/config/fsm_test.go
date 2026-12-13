@@ -1,6 +1,7 @@
 package config
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -55,19 +56,6 @@ func fsmEdge(t *testing.T, machine *FsmMachine, from string) FsmEdge {
 	return FsmEdge{}
 }
 
-// fsmEqual 比较两个字符串列表。
-func fsmEqual(got, want []string) bool {
-	if len(got) != len(want) {
-		return false
-	}
-	for index := range got {
-		if got[index] != want[index] {
-			return false
-		}
-	}
-	return true
-}
-
 func TestParseFsmUnconditionalEdge(t *testing.T) {
 	machine := fsmParse(t, strings.Join([]string{
 		"stateDiagram-v2",
@@ -80,7 +68,7 @@ func TestParseFsmUnconditionalEdge(t *testing.T) {
 	if machine.Initial != "idle" {
 		t.Errorf("初始状态不对: %s", machine.Initial)
 	}
-	if !fsmEqual(machine.Order, []string{"idle", "run"}) {
+	if !slices.Equal(machine.Order, []string{"idle", "run"}) {
 		t.Errorf("状态顺序不对: %v", machine.Order)
 	}
 	edge := fsmEdge(t, machine, "idle")
@@ -90,7 +78,7 @@ func TestParseFsmUnconditionalEdge(t *testing.T) {
 	if edge.When != "" || edge.TimeoutMs != 0 {
 		t.Errorf("无条件边不该带条件: when=%q timeout=%d", edge.When, edge.TimeoutMs)
 	}
-	if !fsmEqual(machine.Updates, []string{"update_idle", "update_run"}) {
+	if !slices.Equal(machine.Updates, []string{"update_idle", "update_run"}) {
 		t.Errorf("每周期行为成员不对: %v", machine.Updates)
 	}
 	if len(machine.Guards) != 0 || len(machine.Actions) != 0 {
@@ -106,10 +94,10 @@ func TestParseFsmGuardAndTimeout(t *testing.T) {
 		"    calibrate --> fault : timeout(3000)",
 	}, "\n"))
 
-	if !fsmEqual(machine.Conditions, []string{"remote_calibrate"}) {
+	if !slices.Equal(machine.Conditions, []string{"remote_calibrate"}) {
 		t.Errorf("条件名不对: %v", machine.Conditions)
 	}
-	if !fsmEqual(machine.Guards, []string{"when_remote_calibrate"}) {
+	if !slices.Equal(machine.Guards, []string{"when_remote_calibrate"}) {
 		t.Errorf("谓词成员名不对: %v", machine.Guards)
 	}
 	guard := fsmEdge(t, machine, "idle")
@@ -130,13 +118,13 @@ func TestParseFsmViaExpansion(t *testing.T) {
 	}, "\n"))
 
 	// 普通状态在前，过渡状态在后。
-	if !fsmEqual(machine.Order, []string{"idle", "calibrate", "__via_exit_idle", "__via_enter_calibrate"}) {
+	if !slices.Equal(machine.Order, []string{"idle", "calibrate", "__via_exit_idle", "__via_enter_calibrate"}) {
 		t.Errorf("状态顺序不对: %v", machine.Order)
 	}
-	if !fsmEqual(machine.Actions, []string{"exit_idle", "enter_calibrate"}) {
+	if !slices.Equal(machine.Actions, []string{"exit_idle", "enter_calibrate"}) {
 		t.Errorf("动作名不对: %v", machine.Actions)
 	}
-	if !fsmEqual(machine.Updates, []string{"update_idle", "update_calibrate"}) {
+	if !slices.Equal(machine.Updates, []string{"update_idle", "update_calibrate"}) {
 		t.Errorf("过渡状态不该有每周期行为: %v", machine.Updates)
 	}
 
@@ -170,10 +158,10 @@ func TestParseFsmViaNameReused(t *testing.T) {
 	}, "\n"))
 
 	// 同一个动作名第二次出现要加后缀，否则两条边上的过渡状态会撞名。
-	if !fsmEqual(machine.Order, []string{"idle", "work", "__via_step", "__via_step_2"}) {
+	if !slices.Equal(machine.Order, []string{"idle", "work", "__via_step", "__via_step_2"}) {
 		t.Errorf("状态顺序不对: %v", machine.Order)
 	}
-	if !fsmEqual(machine.Actions, []string{"step"}) {
+	if !slices.Equal(machine.Actions, []string{"step"}) {
 		t.Errorf("动作名应当去重: %v", machine.Actions)
 	}
 }
@@ -216,12 +204,12 @@ func TestParseFsmSkipsCommentsAndOtherBlocks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("解析失败: %v", err)
 	}
-	if !fsmEqual(machine.Order, []string{"idle", "run"}) {
+	if !slices.Equal(machine.Order, []string{"idle", "run"}) {
 		t.Errorf("状态顺序不对: %v", machine.Order)
 	}
 }
 
-func TestParseFsmWarnings(t *testing.T) {
+func TestParseFsmWarningsAndReachability(t *testing.T) {
 	machine := fsmParse(t, strings.Join([]string{
 		"stateDiagram-v2",
 		"    [*] --> idle",
@@ -235,22 +223,9 @@ func TestParseFsmWarnings(t *testing.T) {
 			t.Errorf("缺少警告 %q: %v", expected, machine.Warnings)
 		}
 	}
-}
-
-func TestParseFsmReachableStates(t *testing.T) {
-	machine := fsmParse(t, strings.Join([]string{
-		"stateDiagram-v2",
-		"    [*] --> idle",
-		"    idle --> run",
-		"    lonely --> other",
-	}, "\n"))
-
 	reachable := machine.ReachableStates()
-	if !reachable["idle"] || !reachable["run"] {
-		t.Errorf("idle 与 run 应当可达: %v", reachable)
-	}
-	if reachable["lonely"] || reachable["other"] {
-		t.Errorf("lonely 与 other 不该可达: %v", reachable)
+	if !reachable["idle"] || !reachable["run"] || reachable["lonely"] || reachable["other"] {
+		t.Errorf("可达性不符: %v", reachable)
 	}
 }
 
@@ -378,17 +353,18 @@ func TestParseFsmMissingMermaidBlock(t *testing.T) {
 	}
 }
 
-func TestRenderFsmUnconditionalEdge(t *testing.T) {
-	// 回归：没有守卫也没有超时的边曾经落到守卫分支，生成出 actions.(context)。
+func TestRenderFsmUnconditionalAndUnusedParams(t *testing.T) {
+	// 回归：没有守卫也没有超时的边不能生成空谓词 actions.(context)，且应标记未用参数。
 	machine := fsmParse(t, strings.Join([]string{
 		"stateDiagram-v2",
 		"    [*] --> idle",
 		"    idle --> run",
 	}, "\n"))
 	output := RenderFsm(machine)
-
-	if !strings.Contains(output, "return State::run;") {
-		t.Errorf("无条件边应当直接跳转:\n%s", output)
+	for _, want := range []string{"return State::run;", "(void)actions;", "(void)context;"} {
+		if !strings.Contains(output, want) {
+			t.Errorf("缺少 %q:\n%s", want, output)
+		}
 	}
 	if strings.Contains(output, "actions.(") {
 		t.Errorf("生成代码里有空谓词调用:\n%s", output)
@@ -402,71 +378,33 @@ func TestRenderFsmShadowsFollowingEdges(t *testing.T) {
 		"    idle --> run",
 		"    idle --> fault : when(x)",
 	}, "\n"))
-	output := RenderFsm(machine)
-
-	if !strings.Contains(output, "后面 1 条出边被无条件边遮蔽") {
+	if output := RenderFsm(machine); !strings.Contains(output, "后面 1 条出边被无条件边遮蔽") {
 		t.Errorf("应当注明被遮蔽的出边:\n%s", output)
 	}
 }
 
-func TestRenderFsmGuardsAndTimeouts(t *testing.T) {
+func TestRenderFsmGuardsTimeoutsAndViaContract(t *testing.T) {
 	machine := fsmParse(t, strings.Join([]string{
 		"stateDiagram-v2",
 		"    [*] --> idle",
-		"    idle --> calibrate : when(remote_calibrate)",
+		"    idle --> calibrate : when(remote_calibrate), via(exit_idle, enter_calibrate)",
 		"    calibrate --> fault : timeout(3000)",
 	}, "\n"))
 	output := RenderFsm(machine)
-
-	if !strings.Contains(output, "actions.when_remote_calibrate(context)") {
-		t.Errorf("缺少守卫调用:\n%s", output)
+	for _, want := range []string{
+		"actions.when_remote_calibrate(context)",
+		"elapsed_us_ >= 3000000U",
+		"bool when_remote_calibrate(const ega::app::Context&) const;",
+		"void update_idle(ega::app::Context&, float);",
+		"void exit_idle(ega::app::Context&);",
+		"void enter_calibrate(ega::app::Context&);",
+	} {
+		if !strings.Contains(output, want) {
+			t.Errorf("缺少 %q:\n%s", want, output)
+		}
 	}
-	if !strings.Contains(output, "elapsed_us_ >= 3000000U") {
-		t.Errorf("超时没有换算成微秒:\n%s", output)
-	}
-	if !strings.Contains(output, "bool when_remote_calibrate(const ega::app::Context&) const;") {
-		t.Errorf("契约清单缺少谓词:\n%s", output)
-	}
-	if !strings.Contains(output, "void update_idle(ega::app::Context&, float);") {
-		t.Errorf("契约清单缺少每周期行为:\n%s", output)
-	}
-}
-
-func TestRenderFsmContractListsViaActions(t *testing.T) {
-	machine := fsmParse(t, strings.Join([]string{
-		"stateDiagram-v2",
-		"    [*] --> idle",
-		"    idle --> calibrate : via(exit_idle, enter_calibrate)",
-	}, "\n"))
-	output := RenderFsm(machine)
-
-	if !strings.Contains(output, "void exit_idle(ega::app::Context&);") {
-		t.Errorf("契约清单缺少收尾动作:\n%s", output)
-	}
-	if !strings.Contains(output, "void enter_calibrate(ega::app::Context&);") {
-		t.Errorf("契约清单缺少进入动作:\n%s", output)
-	}
-}
-
-func TestRenderFsmMarksUnusedParametersWithoutGuards(t *testing.T) {
-	// 全部边都没有守卫时，select_next 的两个参数一个都用不上。
-	machine := fsmParse(t, strings.Join([]string{
-		"stateDiagram-v2",
-		"    [*] --> idle",
-		"    idle --> run",
-	}, "\n"))
-	output := RenderFsm(machine)
-	if !strings.Contains(output, "(void)actions;") || !strings.Contains(output, "(void)context;") {
-		t.Errorf("没有守卫时应当标掉未使用的参数:\n%s", output)
-	}
-
-	guarded := fsmParse(t, strings.Join([]string{
-		"stateDiagram-v2",
-		"    [*] --> idle",
-		"    idle --> run : when(start)",
-	}, "\n"))
-	if strings.Contains(RenderFsm(guarded), "(void)actions;") {
-		t.Errorf("有守卫时参数用得上，不该标掉:\n%s", RenderFsm(guarded))
+	if strings.Contains(output, "(void)actions;") {
+		t.Errorf("有守卫时不该标掉 actions:\n%s", output)
 	}
 }
 

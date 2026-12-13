@@ -13,7 +13,6 @@ import (
 
 	"egaforge/studio/internal/cli/utils"
 	"egaforge/studio/internal/config"
-	"egaforge/studio/internal/syncrules"
 	"egaforge/studio/internal/update"
 )
 
@@ -324,45 +323,6 @@ func TestLatestStableTagHonorsTimeout(t *testing.T) {
 	}
 }
 
-func TestSyncRuleGlobMatching(t *testing.T) {
-	rules, err := syncrules.Compile([]string{
-		"_egadapter/",
-		"CMakeLists.txt",
-		"config/*.schema.yaml",
-		"scripts/**/*.sh",
-	})
-	if err != nil {
-		t.Fatalf("syncrules.Compile 失败: %v", err)
-	}
-
-	shouldMatch := []string{
-		"_egadapter/core.hpp",
-		"_egadapter/bsp/led.cpp",
-		"CMakeLists.txt",
-		"config/project.schema.yaml",
-		"scripts/release.sh",
-		"scripts/ci/check.sh",
-	}
-	for _, p := range shouldMatch {
-		if !matchesSyncRules(p, rules) {
-			t.Errorf("期望规则命中 %q，但未命中", p)
-		}
-	}
-
-	shouldNotMatch := []string{
-		"app/CMakeLists.txt",         // 锚定根目录，不误伤子目录同名文件
-		"config/targets/robot.yaml",  // 不匹配 *.schema.yaml
-		"config/sub/foo.schema.yaml", // 单层 * 不跨目录
-		"scripts/release.ps1",        // 扩展名不匹配
-		"app/main.cpp",
-	}
-	for _, p := range shouldNotMatch {
-		if matchesSyncRules(p, rules) {
-			t.Errorf("期望规则不命中 %q，但命中了", p)
-		}
-	}
-}
-
 func TestSyncFromOutsideCwdWithRootFlag(t *testing.T) {
 	project, _ := newSyncFixture(t, config.ProjectTypeRobot, []string{"_egadapter/*.hpp"})
 	// 覆盖 exclude 规则仅排除 custom.hpp，测试通配 exclude 与跨目录 --root。
@@ -492,9 +452,9 @@ config = "config/targets/robot.yaml"
 generated_dir = "app/generated/"
 preset = "arm-release"
 `)
-	runMigrateTestGit(t, upstream, "add", ".")
-	runMigrateTestGit(t, upstream, "commit", "-m", "v0.3.0 add _hal and bump min_cli")
-	runMigrateTestGit(t, upstream, "tag", "v0.3.0")
+	gitIn(t, upstream, "add", ".")
+	gitIn(t, upstream, "commit", "-m", "v0.3.0 add _hal and bump min_cli")
+	gitIn(t, upstream, "tag", "v0.3.0")
 
 	manifest, err := config.LoadManifest(project)
 	if err != nil {
@@ -531,23 +491,12 @@ preset = "arm-release"
 	}
 
 	// 3. 若上游 v0.4.0 升到 manifest_version = 2，ega sync 必须拒绝并引导 ega migrate。
-	writeSyncTestFile(t, upstream, config.ManifestFileName, "manifest_version = 2\n")
-	runMigrateTestGit(t, upstream, "add", config.ManifestFileName)
-	runMigrateTestGit(t, upstream, "commit", "-m", "v0.4.0 manifest v2")
-	runMigrateTestGit(t, upstream, "tag", "v0.4.0")
+	writeTestFile(t, upstream, config.ManifestFileName, "manifest_version = 2\n")
+	gitIn(t, upstream, "add", config.ManifestFileName)
+	gitIn(t, upstream, "commit", "-m", "v0.4.0 manifest v2")
+	gitIn(t, upstream, "tag", "v0.4.0")
 
 	if err := syncProject(updated, syncOptions{Yes: true, Force: true, CLIVersion: "0.6.2"}); err == nil || !strings.Contains(err.Error(), "ega migrate") {
 		t.Fatalf("上游 manifest_version 升级时应拒绝 sync 并引导 ega migrate，实际：%v", err)
-	}
-}
-
-func writeSyncTestFile(t *testing.T, root, rel, content string) {
-	t.Helper()
-	full := filepath.Join(root, filepath.FromSlash(rel))
-	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
-		t.Fatal(err)
 	}
 }

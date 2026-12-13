@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -52,18 +53,6 @@ func sortedKeys(set map[string]struct{}) []string {
 	return keys
 }
 
-func equalTexts(left, right []string) bool {
-	if len(left) != len(right) {
-		return false
-	}
-	for index := range left {
-		if left[index] != right[index] {
-			return false
-		}
-	}
-	return true
-}
-
 func TestFrontendCatalogMatchesGo(t *testing.T) {
 	catalog := frontendCatalog(t)
 
@@ -71,7 +60,7 @@ func TestFrontendCatalogMatchesGo(t *testing.T) {
 	for deviceType := range catalog {
 		types = append(types, deviceType)
 	}
-	if want := sortedKeys(DeviceTypes); !equalTexts(sortedTexts(types...), want) {
+	if want := sortedKeys(DeviceTypes); !slices.Equal(sortedTexts(types...), want) {
 		t.Errorf("GUI 设备类型 %v 与 Go DeviceTypes %v 不一致", sortedTexts(types...), want)
 	}
 
@@ -101,7 +90,7 @@ func TestFrontendCatalogMatchesGo(t *testing.T) {
 			if !ok {
 				t.Fatalf("GUI 缺少设备类型 %s", testCase.deviceType)
 			}
-			if got := sortedTexts(models...); !equalTexts(got, want) {
+			if got := sortedTexts(models...); !slices.Equal(got, want) {
 				t.Errorf("GUI 型号 %v 与 Go 列表 %v 不一致", got, want)
 			}
 		})

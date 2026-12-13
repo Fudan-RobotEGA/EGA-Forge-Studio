@@ -3,12 +3,12 @@ package syncrules
 import "testing"
 
 func TestCompileAndMatch(t *testing.T) {
-	rules, err := Compile([]string{" _cmake/ ", "", "CMakeLists.txt", "_egadapter/**/*.hpp", "config/a?.yaml"})
+	rules, err := Compile([]string{" _cmake/ ", "", "CMakeLists.txt", "_egadapter/**/*.hpp", "config/a?.yaml", "config/*.schema.yaml"})
 	if err != nil {
 		t.Fatalf("Compile 失败: %v", err)
 	}
-	if len(rules) != 4 {
-		t.Fatalf("期望 4 条规则，实际 %d", len(rules))
+	if len(rules) != 5 {
+		t.Fatalf("期望 5 条规则，实际 %d", len(rules))
 	}
 	if rules[0].Raw != "_cmake/" || rules[0].HasGlob {
 		t.Fatalf("规则 0 解析异常: %+v", rules[0])
@@ -32,6 +32,8 @@ func TestCompileAndMatch(t *testing.T) {
 		{2, "_egadapter/sub/b.cpp", false},
 		{3, "config/a1.yaml", true},
 		{3, "config/a12.yaml", false},
+		{4, "config/project.schema.yaml", true},
+		{4, "config/sub/project.schema.yaml", false},
 	}
 	for _, tc := range cases {
 		if got := rules[tc.ruleIdx].Matches(tc.path); got != tc.want {

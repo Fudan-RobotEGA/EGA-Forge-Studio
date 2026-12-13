@@ -26,44 +26,31 @@ func TestRootCommandRegistration(t *testing.T) {
 	}
 }
 
-func TestSyncCommandHelp(t *testing.T) {
-	root := newRootCommand(&utils.Options{}, testVersion)
-	var output bytes.Buffer
-	root.SetOut(&output)
-	root.SetErr(&output)
-	root.SetArgs([]string{"sync", "--help"})
-	if err := root.Execute(); err != nil {
-		t.Fatal(err)
-	}
-	help := output.String()
-	for _, text := range []string{
-		"ega sync [version]", "按 egaproject.toml 同步 EGA-Forge 框架文件",
-		"ega sync v0.5.0", "--yes", "--force",
+func TestSyncAndUpdateCommandHelp(t *testing.T) {
+	for _, tc := range []struct {
+		cmd    string
+		want   []string
+		forbid string
+	}{
+		{"sync", []string{"ega sync [version]", "--yes", "--force"}, "ega update"},
+		{"update", []string{"ega update [version]", "--check", "--cli-only", "--studio", "--force"}, ""},
 	} {
-		if !strings.Contains(help, text) {
-			t.Errorf("sync 帮助缺少 %q：\n%s", text, help)
+		root := newRootCommand(&utils.Options{}, testVersion)
+		var output bytes.Buffer
+		root.SetOut(&output)
+		root.SetErr(&output)
+		root.SetArgs([]string{tc.cmd, "--help"})
+		if err := root.Execute(); err != nil {
+			t.Fatal(err)
 		}
-	}
-	if strings.Contains(help, "ega update") {
-		t.Fatalf("sync 帮助残留旧命令：\n%s", help)
-	}
-}
-
-func TestUpdateCommandHelp(t *testing.T) {
-	root := newRootCommand(&utils.Options{}, testVersion)
-	var output bytes.Buffer
-	root.SetOut(&output)
-	root.SetErr(&output)
-	root.SetArgs([]string{"update", "--help"})
-	if err := root.Execute(); err != nil {
-		t.Fatal(err)
-	}
-	help := output.String()
-	for _, text := range []string{
-		"ega update [version]", "--check", "--cli-only", "--studio", "--force",
-	} {
-		if !strings.Contains(help, text) {
-			t.Errorf("update 帮助缺少 %q：\n%s", text, help)
+		help := output.String()
+		for _, text := range tc.want {
+			if !strings.Contains(help, text) {
+				t.Errorf("%s 帮助缺少 %q：\n%s", tc.cmd, text, help)
+			}
+		}
+		if tc.forbid != "" && strings.Contains(help, tc.forbid) {
+			t.Fatalf("%s 帮助残留 %q：\n%s", tc.cmd, tc.forbid, help)
 		}
 	}
 }

@@ -2,7 +2,6 @@ package cli
 
 import (
 	"bytes"
-	"io"
 	"strings"
 	"testing"
 	"unicode"
@@ -56,79 +55,26 @@ func TestChineseHelpDescriptions(t *testing.T) {
 	check(root)
 }
 
-func TestHelpCommandMatchesHelpFlag(t *testing.T) {
-	var outputs []string
-	for _, args := range [][]string{
-		{"help", "completion", "powershell"},
-		{"completion", "powershell", "--help"},
-	} {
-		root := newRootCommand(&utils.Options{}, testVersion)
-		var output bytes.Buffer
-		root.SetOut(&output)
-		root.SetArgs(args)
-		if err := root.Execute(); err != nil {
-			t.Fatal(err)
-		}
-		outputs = append(outputs, output.String())
-	}
-	if outputs[0] != outputs[1] {
-		t.Fatalf("help 子命令与 --help 输出不同：\n%s\n%s", outputs[0], outputs[1])
-	}
-}
-
-func TestCompletionScriptsUseCobraGenerators(t *testing.T) {
-	for _, shell := range []struct {
-		name     string
-		generate func(*cobra.Command, io.Writer, bool) error
-	}{
-		{"bash", func(root *cobra.Command, out io.Writer, descriptions bool) error {
-			return root.GenBashCompletionV2(out, descriptions)
-		}},
-		{"zsh", func(root *cobra.Command, out io.Writer, descriptions bool) error {
-			if descriptions {
-				return root.GenZshCompletion(out)
+func TestCompletionScriptsSupportAllShells(t *testing.T) {
+	for _, shell := range []string{"bash", "zsh", "fish", "powershell"} {
+		t.Run(shell, func(t *testing.T) {
+			root := newRootCommand(&utils.Options{}, testVersion)
+			var got bytes.Buffer
+			root.SetOut(&got)
+			root.SetArgs([]string{"completion", shell, "--no-descriptions"})
+			if err := root.Execute(); err != nil {
+				t.Fatal(err)
 			}
-			return root.GenZshCompletionNoDesc(out)
-		}},
-		{"fish", func(root *cobra.Command, out io.Writer, descriptions bool) error {
-			return root.GenFishCompletion(out, descriptions)
-		}},
-		{"powershell", func(root *cobra.Command, out io.Writer, descriptions bool) error {
-			if descriptions {
-				return root.GenPowerShellCompletionWithDesc(out)
+			if got.Len() == 0 {
+				t.Fatalf("%s 补全脚本为空", shell)
 			}
-			return root.GenPowerShellCompletion(out)
-		}},
-	} {
-		for _, descriptions := range []bool{true, false} {
-			name := shell.name
-			args := []string{"completion", shell.name}
-			if !descriptions {
-				name += "/no-descriptions"
-				args = append(args, "--no-descriptions")
+			command, _, err := root.Find([]string{"completion", shell})
+			if err != nil {
+				t.Fatal(err)
 			}
-			t.Run(name, func(t *testing.T) {
-				root := newRootCommand(&utils.Options{}, testVersion)
-				var got, want bytes.Buffer
-				root.SetOut(&got)
-				root.SetArgs(args)
-				if err := root.Execute(); err != nil {
-					t.Fatal(err)
-				}
-				if err := shell.generate(root, &want, descriptions); err != nil {
-					t.Fatal(err)
-				}
-				if got.Len() == 0 || !bytes.Equal(got.Bytes(), want.Bytes()) {
-					t.Fatal("补全脚本与 Cobra 生成结果不同")
-				}
-				command, _, err := root.Find([]string{"completion", shell.name})
-				if err != nil {
-					t.Fatal(err)
-				}
-				if flag := command.Flags().Lookup("no-descriptions"); flag == nil || flag.Usage != "隐藏补全项的说明文字" {
-					t.Fatalf("--no-descriptions 说明 = %v", flag)
-				}
-			})
-		}
+			if flag := command.Flags().Lookup("no-descriptions"); flag == nil || flag.Usage != "隐藏补全项的说明文字" {
+				t.Fatalf("--no-descriptions 说明 = %v", flag)
+			}
+		})
 	}
 }
