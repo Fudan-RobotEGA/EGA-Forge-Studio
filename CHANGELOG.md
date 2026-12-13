@@ -2,6 +2,12 @@
 
 本文件记录 EGA-Forge Studio（`EGA-CLI` 与 `EGA-Studio`）的独立发布变更。
 
+## 0.6.10
+
+- 增强 CLI 自动更新提示：统一改用 `[INFO]` 状态标签，并为 `EGA-CLI` 更新与 `EGA-Forge` 同步分别增加 `EGA UPDATE` / `EGA SYNC` ASCII 横幅（两者同时可用时自动合并展示于 `EGA UPDATE` 下）。
+- 优化 `ega sync` 与 `ega init` 提示文案：在 `forge` 模板源仓库执行 `ega sync` 时补充引导使用 `ega init` 转为机器人项目，并统一将 `ega init` 中「业务项目」表述调整为「机器人项目」。
+- 精简 `README.md` 中的 `ega skill` 说明并更新 `references/ega-forge-skills` 参考子模块至最新提交。
+
 ## 0.6.9
 
 - 新增 `ega skill` 命令组（`list` / `info` / `install` / `update` / `remove`），用于在 Forge 工程中管理 `.agents/skills/` 下的 AI Agent Skills，并记录版本、标签、提交号与内容摘要至 `.agents/ega-skills.lock`（不改动 `egaproject.toml` 与 `AGENTS.md`）。支持在工程外直接浏览仓库目录与查看详情、在 0.3.x / 0.4.x 旧版工程安装 `ega-migrate`，以及通过 `--upstream` 与 `--release` 使用本地 Git 仓库离线验证；提供 `--dry-run` 预览、`--check` 检查更新、`--yes`、`--force`、`--format json/jsonl` 与原子暂存回滚保护。
