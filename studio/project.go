@@ -287,6 +287,7 @@ func (a *App) loadProjectLocked(root string, reload bool) (ProjectInfo, error) {
 	a.editTarget, a.editConfig = edit, editCfg
 	a.editEpoch++
 	a.installDebugLocked(debug, keepSession)
+	a.recordRecentProject(root, m.Project.Name)
 	return a.projectInfo(), nil
 }
 

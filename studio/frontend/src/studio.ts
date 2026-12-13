@@ -1,5 +1,5 @@
 // 全局状态与动作：各页面共享，避免层层传递 props。
-import { computed, reactive, ref } from "vue";
+import { computed, reactive, ref, watch } from "vue";
 import {
   backend,
   extra,
@@ -8,6 +8,7 @@ import {
   type DebugInfo,
   type FrameView,
   type ProjectInfo,
+  type RecentProject,
   type SessionEvent,
   type Status,
   type VariableEntry
@@ -74,27 +75,80 @@ export function chartPalette(): string[] {
   return Array.from({ length: 8 }, (_, index) => cssVar(`--chart-${index + 1}`, "#8296b3"));
 }
 
-export function applyTheme(name: ThemeName): void {
-  theme.value = name;
-  document.documentElement.dataset.theme = name;
+let settingsReady = false;
+
+function writeLocalMirror(key: string, value: string): void {
   try {
-    localStorage.setItem("ega-theme", name);
+    localStorage.setItem(key, value);
   } catch {
     // 隐私模式下 localStorage 不可用，忽略即可。
   }
-  assignColors(channels.value);
-  themeVersion.value += 1;
 }
 
-function loadTheme(): void {
-  let stored: string | null = null;
+function readLocalMirror(key: string): string | null {
   try {
-    stored = localStorage.getItem("ega-theme");
+    return localStorage.getItem(key);
   } catch {
-    stored = null;
+    return null;
   }
+}
+
+function persistSettings(): void {
+  if (!settingsReady) return;
+  void backend.saveSettings({
+    version: 1,
+    theme: theme.value,
+    chart: {
+      rawBytes: chartView.rawBytes,
+      lineStyle: chartView.lineStyle,
+      windowSeconds: chartView.windowSeconds
+    }
+  }).catch(() => {
+    // 写入失败不打断前台交互。
+  });
+}
+
+export function applyTheme(name: ThemeName, persist = true): void {
+  theme.value = name;
+  document.documentElement.dataset.theme = name;
+  writeLocalMirror("ega-theme", name);
+  assignColors(channels.value);
+  themeVersion.value += 1;
+  if (persist) persistSettings();
+}
+
+function loadThemeMirror(): ThemeName | null {
+  const stored = readLocalMirror("ega-theme");
   const found = THEMES.find((entry) => entry.id === stored);
-  applyTheme(found?.id ?? "catppuccin");
+  applyTheme(found?.id ?? "catppuccin", false);
+  return found?.id ?? null;
+}
+
+async function hydrateSettings(legacyTheme: ThemeName | null, hasLegacyRawBytes: boolean): Promise<void> {
+  try {
+    const snapshot = await backend.getSettings();
+    if (snapshot.exists) {
+      const stored = snapshot.settings;
+      const found = THEMES.find((entry) => entry.id === stored.theme);
+      applyTheme(found?.id ?? "catppuccin", false);
+      chartView.rawBytes = !!stored.chart?.rawBytes;
+      writeLocalMirror(RAW_BYTES_STORAGE, chartView.rawBytes ? "1" : "0");
+      if (stored.chart?.lineStyle === "step" || stored.chart?.lineStyle === "linear") {
+        chartView.lineStyle = stored.chart.lineStyle;
+      }
+      if ([5, 10, 20, 60].includes(stored.chart?.windowSeconds)) {
+        chartView.windowSeconds = stored.chart.windowSeconds;
+      }
+      settingsReady = true;
+      return;
+    }
+    settingsReady = true;
+    if (legacyTheme !== null || hasLegacyRawBytes) {
+      persistSettings();
+    }
+  } catch {
+    settingsReady = true;
+  }
 }
 
 export const MAX_MESSAGES = 3000;
@@ -127,6 +181,7 @@ export const editTarget = computed(() => project.value.targets.find(target => ta
 export const competitionTargets = computed(() => project.value.targets.filter(target => target.variant === "competition"));
 export const canEditFsm = computed(() => editTarget.value?.variant === "competition");
 export const busy = ref(false);
+export const recentProjects = ref<RecentProject[]>([]);
 export const projectError = ref("");
 // 仅在打开/重载工程时递增；切换编辑目标不触发全量诊断重扫。
 export const projectVersion = ref(0);
@@ -394,11 +449,8 @@ const RAW_BYTES_STORAGE = "ega-raw-bytes";
 /** setRawBytes 切换原始字节通道，并记住用户的选择。 */
 export function setRawBytes(enabled: boolean): void {
   chartView.rawBytes = enabled;
-  try {
-    localStorage.setItem(RAW_BYTES_STORAGE, enabled ? "1" : "0");
-  } catch {
-    // 隐私模式下 localStorage 不可用，忽略即可。
-  }
+  writeLocalMirror(RAW_BYTES_STORAGE, enabled ? "1" : "0");
+  persistSettings();
   if (!enabled) {
     clearRawChannels();
     return;
@@ -406,13 +458,18 @@ export function setRawBytes(enabled: boolean): void {
   showNotice("已开启原始字节通道：点 raw_debug.b0 这类通道查看载荷字节");
 }
 
-function loadRawBytesPreference(): void {
-  try {
-    chartView.rawBytes = localStorage.getItem(RAW_BYTES_STORAGE) === "1";
-  } catch {
-    chartView.rawBytes = false;
-  }
+function loadRawBytesMirror(): boolean {
+  const stored = readLocalMirror(RAW_BYTES_STORAGE);
+  chartView.rawBytes = stored === "1";
+  return stored !== null;
 }
+
+watch(
+  () => [chartView.lineStyle, chartView.windowSeconds] as const,
+  () => {
+    persistSettings();
+  }
+);
 
 function pushFireWater(timeUs: number, hostTimeMs: number, parsed: { group: string; values: number[] }): void {
   const keys = parsed.values.map((_, index) => `${parsed.group}/ch${index}`);
@@ -628,9 +685,18 @@ export async function runOperation(action: () => Promise<void>): Promise<void> {
   }
 }
 
+async function refreshRecentProjects(): Promise<void> {
+  try {
+    recentProjects.value = (await backend.recentProjects()) ?? [];
+  } catch {
+    // 读取最近工程失败不影响主流程。
+  }
+}
+
 async function applyProject(info: ProjectInfo, refreshDebug: boolean): Promise<void> {
   project.value = { ...info, targets: info.targets ?? [] };
   projectError.value = info.loadError;
+  void refreshRecentProjects();
   if (!refreshDebug) return;
 
   configuredChannels = [];
@@ -672,7 +738,7 @@ async function switchProject(action: string, read: () => Promise<ProjectInfo | n
       info = await read();
     } catch (error) {
       projectError.value = String(error);
-      if (read === backend.openProject) failedOpen.value++;
+      if (read !== backend.reload) failedOpen.value++;
       return;
     }
     if (!info) return;
@@ -685,6 +751,10 @@ async function switchProject(action: string, read: () => Promise<ProjectInfo | n
 
 export function openProject(): Promise<void> {
   return switchProject("打开工程", backend.openProject, true);
+}
+
+export function openRecentProject(root: string): Promise<void> {
+  return switchProject("打开工程", () => backend.openRecentProject(root), true);
 }
 
 export function reloadProject(): Promise<void> {
@@ -716,8 +786,10 @@ export function switchDebugTarget(event: Event): void {
 }
 
 export function start(): () => void {
-  loadTheme();
-  loadRawBytesPreference();
+  const legacyTheme = loadThemeMirror();
+  const hasLegacyRawBytes = loadRawBytesMirror();
+  void hydrateSettings(legacyTheme, hasLegacyRawBytes);
+  void refreshRecentProjects();
   const rateTimer = window.setInterval(() => {
     sampleRate.value = rateCounter;
     rateCounter = 0;

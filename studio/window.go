@@ -50,15 +50,6 @@ func (g windowGeometry) valid() bool {
 	return true
 }
 
-// windowStatePath 返回窗口几何的保存位置；取不到用户配置目录时退回临时目录。
-func windowStatePath() string {
-	base, err := os.UserConfigDir()
-	if err != nil || base == "" {
-		base = os.TempDir()
-	}
-	return filepath.Join(base, "ega-forge-studio", "window.json")
-}
-
 // loadWindowGeometry 读取上次的窗口几何；文件缺失、损坏或数值不合理时返回 false。
 func loadWindowGeometry(path string) (windowGeometry, bool) {
 	content, err := os.ReadFile(path)
@@ -90,13 +81,16 @@ func saveWindowGeometry(path string, geometry windowGeometry) error {
 	return os.WriteFile(path, append(content, '\n'), 0o644)
 }
 
-// applyWindowGeometry 在启动时恢复上次的尺寸与位置。
+// applyWindowGeometry 在启动时从 state.json（兼容旧 window.json）恢复上次的尺寸与位置。
 // 窗口在 OnStartup 之前就已经建好，因此这里调用的都是既成窗口的操作。
-func applyWindowGeometry(ctx context.Context) {
-	geometry, ok := loadWindowGeometry(windowStatePath())
-	if !ok {
+func (a *App) applyWindowGeometry(ctx context.Context) {
+	a.storeMu.Lock()
+	state := loadStudioState(stateFilePath(), legacyWindowStatePath())
+	a.storeMu.Unlock()
+	if state.Window == nil || !state.Window.valid() {
 		return
 	}
+	geometry := *state.Window
 	runtime.WindowSetSize(ctx, geometry.Width, geometry.Height)
 	runtime.WindowSetPosition(ctx, geometry.X, geometry.Y)
 	if geometry.Maximised {
@@ -170,5 +164,10 @@ func (a *App) persistWindowGeometry(ctx context.Context) {
 		return
 	}
 	geometry.Maximised = runtime.WindowIsMaximised(ctx)
-	_ = saveWindowGeometry(windowStatePath(), geometry)
+	a.storeMu.Lock()
+	path := stateFilePath()
+	state := loadStudioState(path, legacyWindowStatePath())
+	state.Window = &geometry
+	_ = saveStudioState(path, state)
+	a.storeMu.Unlock()
 }

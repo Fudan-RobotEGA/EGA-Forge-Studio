@@ -62,6 +62,9 @@ type App struct {
 	windowMu   sync.Mutex
 	window     windowGeometry
 	windowStop chan struct{}
+
+	// storeMu 保护 ~/.ega/studio 下的 settings.json 与 state.json 读写。
+	storeMu sync.Mutex
 }
 
 // NewApp 创建应用对象；demo 为 true 时启动即进入演示模式。
@@ -73,7 +76,7 @@ func NewApp(demo bool) *App {
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
-	applyWindowGeometry(ctx)
+	a.applyWindowGeometry(ctx)
 	a.trackWindowGeometry(ctx)
 	a.startFrameBatcher()
 	a.opMu.Lock()

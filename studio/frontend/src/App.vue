@@ -10,7 +10,9 @@ import {
   editTarget,
   failedOpen,
   openProject,
+  openRecentProject,
   projectError,
+  recentProjects,
   reloadProject,
   runOperation,
   showNotice,
@@ -260,6 +262,18 @@ onBeforeUnmount(() => {
         <span class="swatch" :style="{ background: THEME_SWATCH[entry.id] }"></span>{{ entry.label }}
         <span v-if="theme === entry.id" class="check">✓</span>
       </button>
+      <template v-if="recentProjects.length">
+        <div class="menu-title">最近工程</div>
+        <button
+          v-for="entry in recentProjects"
+          :key="entry.root"
+          :title="entry.root"
+          @click="closeMore(); if (entry.root !== project.root) openRecentProject(entry.root)"
+        >
+          {{ entry.name }}
+          <span v-if="entry.root === project.root" class="check">✓</span>
+        </button>
+      </template>
       <div class="menu-title">操作</div>
       <button @click="closeMore(); openProject()">打开工程</button>
       <button @click="closeMore(); reloadProject()">重新加载工程</button>

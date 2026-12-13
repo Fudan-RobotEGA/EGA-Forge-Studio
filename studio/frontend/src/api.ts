@@ -29,6 +29,28 @@ export interface ProjectInfo {
   configuredBaudrate: number;
 }
 
+export interface ChartSettings {
+  rawBytes: boolean;
+  lineStyle: "step" | "linear";
+  windowSeconds: number;
+}
+
+export interface StudioSettings {
+  version: number;
+  theme: string;
+  chart: ChartSettings;
+}
+
+export interface SettingsSnapshot {
+  settings: StudioSettings;
+  exists: boolean;
+}
+
+export interface RecentProject {
+  name: string;
+  root: string;
+}
+
 export interface PortInfo {
   path: string;
 }
@@ -185,6 +207,10 @@ export const backend = {
   telemetryFields: () => call<string[]>("TelemetryFields"),
   emittedFrames: () => call<number>("EmittedFrames"),
   openProject: () => call<ProjectInfo | null>("OpenProject"),
+  openRecentProject: (root: string) => call<ProjectInfo>("OpenRecentProject", root),
+  recentProjects: () => call<RecentProject[]>("RecentProjects"),
+  getSettings: () => call<SettingsSnapshot>("GetSettings"),
+  saveSettings: (settings: StudioSettings) => call<StudioSettings>("SaveSettings", settings),
   reload: () => call<ProjectInfo>("Reload"),
   setEditTarget: (target: string) => call<ProjectInfo>("SetEditTarget", target),
   setDebugTarget: (target: string) => call<ProjectInfo>("SetDebugTarget", target),
