@@ -193,7 +193,7 @@ func promptToSync(tag, current string, managedCount int) (bool, error) {
 // syncProject 执行基于 egaproject.toml 的同步；所有路径解析严格限定在 manifest.Root 内。
 func syncProject(manifest *config.Manifest, opts syncOptions) error {
 	if manifest.Project.Type == config.ProjectTypeForge {
-		return errors.New("当前项目类型为 forge（模板源仓库本身），禁止执行 ega sync 覆盖自身。")
+		return errors.New("当前项目类型为 forge（模板源仓库本身），禁止执行 ega sync 覆盖自身；如需将其转为机器人项目，请先运行 ega init。")
 	}
 	if len(manifest.Sync.Managed) == 0 {
 		return fmt.Errorf("%s 中的 [sync].managed 为空，没有需要同步的路径。", config.ManifestFileName)

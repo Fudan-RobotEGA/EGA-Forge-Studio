@@ -248,8 +248,8 @@ func TestSyncRejectsForgeTemplateRepo(t *testing.T) {
 	cmd.SilenceErrors = true
 	cmd.SetArgs([]string{"--yes"})
 	err := cmd.Execute()
-	if err == nil || !strings.Contains(err.Error(), "forge") {
-		t.Fatalf("type=forge 仓库应拒绝执行 ega sync，实际: %v", err)
+	if err == nil || !strings.Contains(err.Error(), "forge") || !strings.Contains(err.Error(), "ega init") {
+		t.Fatalf("type=forge 仓库应拒绝执行 ega sync 并提示 ega init，实际: %v", err)
 	}
 }
 

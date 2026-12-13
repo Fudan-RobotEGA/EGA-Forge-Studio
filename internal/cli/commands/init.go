@@ -24,8 +24,8 @@ func NewInitCommand(settings *utils.Options) *cobra.Command {
 	var opts initCommandOptions
 	cmd := &cobra.Command{
 		Use:     "init [dir]",
-		Short:   "在空目录创建 EGA-Forge 项目，或将现有模板转换为业务项目",
-		Long:    "默认仅初始化本地项目。新建项目时从上游获取模板；已有业务项目保持原样。\n使用 --publish 可在两次交互确认后发布到 GitHub 私有仓库。",
+		Short:   "在空目录创建机器人项目，或将现有 EGA-Forge 模板初始化为机器人项目",
+		Long:    "默认仅初始化本地项目。新建项目时从上游获取模板；已初始化的机器人项目保持原样。\n使用 --publish 可在两次交互确认后发布到 GitHub 私有仓库。",
 		Args:    cobra.MaximumNArgs(1),
 		Example: "  ega init\n  ega init RM2027_Infantry_Chassis --yes\n  ega init --upstream ../EGA-Forge --version v0.5.0\n  ega init --publish",
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -153,7 +153,7 @@ func runInit(out io.Writer, in io.Reader, settings *utils.Options, opts initComm
 	p := initPrompt{out: out, in: bufio.NewReader(in)}
 	var files []string
 	if st.Mode == projectinit.ModeRobot {
-		fmt.Fprintln(out, utils.FormatStatus("INFO", fmt.Sprintf("当前目录已是 EGA-Forge 业务项目：%s（框架版本 %s，默认目标 %s），无需重复初始化。", st.Manifest.Project.Name, st.Manifest.Forge.Version, st.Manifest.Targets.Default)))
+		fmt.Fprintln(out, utils.FormatStatus("INFO", fmt.Sprintf("当前目录已是机器人项目：%s（框架版本 %s，默认目标 %s），无需重复初始化。", st.Manifest.Project.Name, st.Manifest.Forge.Version, st.Manifest.Targets.Default)))
 	} else {
 		files, err = initializeLocal(p, st, settings.CLIVersion, opts)
 		if errors.Is(err, errInitCanceled) {
@@ -186,9 +186,9 @@ func initializeLocal(p initPrompt, st *projectinit.DirStatus, cliVersion string,
 		fmt.Fprintf(p.out, "检测到 EGA-Forge 模板：%s（版本 %s）\n", st.Root, st.Manifest.Forge.Version)
 		if !opts.Yes {
 			if !opts.interactive {
-				return nil, errors.New("非交互终端请使用 --yes 确认将模板转换为业务项目")
+				return nil, errors.New("非交互终端请使用 --yes 确认将当前模板初始化为机器人项目")
 			}
-			if err := p.confirm("是否将当前模板转换为业务项目？", true); err != nil {
+			if err := p.confirm("是否将当前模板初始化为机器人项目？", true); err != nil {
 				return nil, err
 			}
 		}

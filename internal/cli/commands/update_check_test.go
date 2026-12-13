@@ -71,10 +71,10 @@ func TestNotifyFromCacheWithoutNetwork(t *testing.T) {
 		t.Fatal("缓存未过期时不应拉起后台进程")
 	}
 	out := stderr.String()
-	if !strings.Contains(out, "EGA-CLI 有新版本 v0.6.2（当前 0.6.1），可运行 ega update 更新。") {
+	if !strings.Contains(out, "[INFO] EGA-CLI 有新版本 v0.6.2（当前 0.6.1），可运行 ega update 更新。") {
 		t.Fatalf("缺少 CLI 更新提示：%q", out)
 	}
-	if !strings.Contains(out, "EGA-Forge 有新版本 v0.6.0（当前 0.5.0），可运行 ega sync 更新（建议先提交或备份本地代码）。") {
+	if !strings.Contains(out, "[INFO] EGA-Forge 有新版本 v0.6.0（当前 0.5.0），可运行 ega sync 更新（建议先提交或备份本地代码）。") {
 		t.Fatalf("缺少 Forge 更新提示：%q", out)
 	}
 }

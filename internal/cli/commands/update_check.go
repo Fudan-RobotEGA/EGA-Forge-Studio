@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"egaforge/studio/internal/cli/utils"
 	"egaforge/studio/internal/config"
 	"egaforge/studio/internal/update"
 )
@@ -43,7 +44,7 @@ func NotifyAndRefreshUpdates(opts UpdateCheckOptions) {
 	var notices []string
 	checkCLI := strings.TrimSpace(opts.CLIVersion) != "" && !strings.Contains(opts.CLIVersion, "-dev")
 	if cmp, ok := update.CompareSemver(opts.CLIVersion, s.CLI.Latest); checkCLI && ok && cmp < 0 {
-		notices = append(notices, fmt.Sprintf("[提示] EGA-CLI 有新版本 %s（当前 %s），可运行 ega update 更新。", s.CLI.Latest, opts.CLIVersion))
+		notices = append(notices, utils.FormatStatus("INFO", fmt.Sprintf("EGA-CLI 有新版本 %s（当前 %s），可运行 ega update 更新。", s.CLI.Latest, opts.CLIVersion)))
 	}
 	var url string
 	if strings.TrimSpace(opts.ProjectRoot) != "" {
@@ -51,7 +52,7 @@ func NotifyAndRefreshUpdates(opts UpdateCheckOptions) {
 			url = m.UpstreamURL()
 			latest := s.Forge[url].Latest
 			if cmp, ok := update.CompareSemver(m.Forge.Version, latest); ok && cmp < 0 {
-				notices = append(notices, fmt.Sprintf("[提示] EGA-Forge 有新版本 %s（当前 %s），可运行 ega sync 更新（建议先提交或备份本地代码）。", latest, m.Forge.Version))
+				notices = append(notices, utils.FormatStatus("INFO", fmt.Sprintf("EGA-Forge 有新版本 %s（当前 %s），可运行 ega sync 更新（建议先提交或备份本地代码）。", latest, m.Forge.Version)))
 			}
 		}
 	}
