@@ -2,6 +2,12 @@
 
 本文件记录 EGA-Forge Studio（`EGA-CLI` 与 `EGA-Studio`）的独立发布变更。
 
+## 0.6.11
+
+- EGA-Studio 桌面端新增 macOS 与 Linux 平台适配：补齐 macOS 原生应用菜单（支持 `Cmd+C/V/X/A/Z` 与 `Cmd+1..7` 页面切换）、macOS/Linux 本地目录与文件打开（`open` / `xdg-open`），并在图形启动器下自动补全常用工具链 `PATH`。
+- 更新本地构建脚本 `scripts/preflight.sh`，支持在 macOS 与 Linux 本地原生构建当前平台的 EGA-Studio 桌面端。
+- 新增 GitHub Actions 自动发布流水线（`.github/workflows/release.yml`），推入版本标签后自动构建三平台 CLI 及 Windows / Linux 桌面端并发布 GitHub Release。
+
 ## 0.6.10
 
 - 增强 CLI 自动更新提示：统一改用 `[INFO]` 状态标签，并为 `EGA-CLI` 更新与 `EGA-Forge` 同步分别增加 `EGA UPDATE` / `EGA SYNC` ASCII 横幅（两者同时可用时自动合并展示于 `EGA UPDATE` 下）。
