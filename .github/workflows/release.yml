@@ -1,0 +1,312 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    name: Build frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate version and tag
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(tr -d '\r\n' < VERSION)"
+          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "VERSION 文件格式无效：$VERSION" >&2
+            exit 1
+          fi
+          if [ "${GITHUB_REF_TYPE:-}" = "tag" ]; then
+            if [ "${GITHUB_REF_NAME:-}" != "v${VERSION}" ]; then
+              echo "Tag (${GITHUB_REF_NAME:-}) 与 VERSION (v${VERSION}) 不一致" >&2
+              exit 1
+            fi
+            if ! grep -Eq "^## ${VERSION}([[:space:]]|$)" CHANGELOG.md; then
+              echo "CHANGELOG.md 缺少 '## ${VERSION}' 条目" >&2
+              exit 1
+            fi
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: studio/frontend/package-lock.json
+      - name: Install frontend dependencies
+        run: npm --prefix studio/frontend ci
+      - name: Build frontend and check types
+        run: npm --prefix studio/frontend run build
+      - name: Upload frontend dist
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-frontend
+          path: .temp/frontend
+          retention-days: 1
+
+  cli:
+    name: Build CLI (all platforms)
+    needs: frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Verify Go dependencies
+        run: go mod verify
+      - name: Build CLI binaries
+        env:
+          VERSION: ${{ needs.frontend.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p build/bin
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 \
+            go build -trimpath -ldflags "-s -w -X main.Version=${VERSION}" \
+            -o build/bin/ega-windows-amd64.exe ./cmd/ega
+          GOOS=linux GOARCH=amd64 CGO_ENABLED=0 \
+            go build -trimpath -ldflags "-s -w -X main.Version=${VERSION}" \
+            -o build/bin/ega-linux-amd64 ./cmd/ega
+          GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 \
+            go build -trimpath -ldflags "-s -w -X main.Version=${VERSION}" \
+            -o build/bin/ega-darwin-arm64 ./cmd/ega
+          ver_out="$(./build/bin/ega-linux-amd64 version)"
+          echo "$ver_out"
+          printf '%s' "$ver_out" | grep -Fq "$VERSION"
+      - name: Upload CLI binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: cli-binaries
+          path: |
+            build/bin/ega-windows-amd64.exe
+            build/bin/ega-linux-amd64
+            build/bin/ega-darwin-arm64
+          retention-days: 1
+
+  studio:
+    name: Build Studio (${{ matrix.target }})
+    needs: frontend
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: windows-amd64
+            artifact: ega-studio-windows-amd64.exe
+          - os: macos-latest
+            target: darwin-arm64
+            artifact: ega-studio-darwin-arm64.zip
+          - os: ubuntu-latest
+            target: linux-amd64
+            artifact: ega-studio-linux-amd64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Download frontend dist
+        uses: actions/download-artifact@v4
+        with:
+          name: studio-frontend
+          path: .temp/frontend
+
+      - name: Install Linux desktop dependencies
+        if: matrix.target == 'linux-amd64'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            pkg-config \
+            libgtk-3-dev \
+            libwebkit2gtk-4.1-dev
+
+      - name: Install matching Wails v2 CLI (Windows)
+        if: matrix.target == 'windows-amd64'
+        shell: pwsh
+        run: |
+          $version = go list -m -f '{{.Version}}' github.com/wailsapp/wails/v2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go install "github.com/wailsapp/wails/v2/cmd/wails@$version"
+          exit $LASTEXITCODE
+
+      - name: Install matching Wails v2 CLI (Unix)
+        if: matrix.target != 'windows-amd64'
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(go list -m -f '{{.Version}}' github.com/wailsapp/wails/v2)"
+          go install "github.com/wailsapp/wails/v2/cmd/wails@${version}"
+
+      - name: Build Windows Studio
+        if: matrix.target == 'windows-amd64'
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.frontend.outputs.version }}
+        run: |
+          $stage = Join-Path $env:GITHUB_WORKSPACE '.temp/studio'
+          if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
+          New-Item -ItemType Directory -Force "$stage/frontend", "$stage/build", 'build/bin' | Out-Null
+          Copy-Item go.mod, go.sum, studio/wails.json $stage
+          Get-ChildItem studio -File -Filter '*.go' |
+            Where-Object { $_.Name -notlike '*_test.go' } |
+            Copy-Item -Destination $stage
+          Copy-Item internal "$stage/internal" -Recurse -Exclude '*_test.go'
+          Copy-Item .temp/frontend "$stage/frontend/dist" -Recurse
+          Copy-Item build/appicon.png "$stage/build"
+          Copy-Item build/windows "$stage/build/windows" -Recurse
+          $wails = Join-Path (go env GOPATH) 'bin/wails.exe'
+          Push-Location $stage
+          try {
+            & $wails build -s -m -nosyncgomod -nocolour -ldflags "-X main.Version=$env:VERSION"
+            if ($LASTEXITCODE -ne 0) { throw 'Wails build failed.' }
+          } finally {
+            Pop-Location
+          }
+          Copy-Item "$stage/build/bin/ega-studio.exe" build/bin/ega-studio-windows-amd64.exe -Force
+
+      - name: Build macOS Studio
+        if: matrix.target == 'darwin-arm64'
+        shell: bash
+        env:
+          VERSION: ${{ needs.frontend.outputs.version }}
+        run: |
+          set -euo pipefail
+          stage="$GITHUB_WORKSPACE/.temp/studio"
+          rm -rf "$stage"
+          mkdir -p "$stage/frontend" "$stage/build" build/bin
+          cp go.mod go.sum studio/wails.json "$stage/"
+          find studio -maxdepth 1 -type f -name '*.go' ! -name '*_test.go' -exec cp {} "$stage/" \;
+          cp -R internal "$stage/internal"
+          find "$stage/internal" -type f -name '*_test.go' -delete
+          cp -R .temp/frontend "$stage/frontend/dist"
+          cp build/appicon.png "$stage/build/"
+          cp -R build/windows "$stage/build/windows"
+          wails_bin="$(go env GOPATH)/bin/wails"
+          (cd "$stage" && "$wails_bin" build -s -m -nosyncgomod -nocolour -platform darwin/arm64 -ldflags "-X main.Version=${VERSION}")
+          ditto -c -k --sequesterRsrc --keepParent "$stage/build/bin/ega-studio.app" build/bin/ega-studio-darwin-arm64.zip
+
+      - name: Build Linux Studio
+        if: matrix.target == 'linux-amd64'
+        shell: bash
+        env:
+          VERSION: ${{ needs.frontend.outputs.version }}
+        run: |
+          set -euo pipefail
+          stage="$GITHUB_WORKSPACE/.temp/studio"
+          rm -rf "$stage"
+          mkdir -p "$stage/frontend" "$stage/build" build/bin
+          cp go.mod go.sum studio/wails.json "$stage/"
+          find studio -maxdepth 1 -type f -name '*.go' ! -name '*_test.go' -exec cp {} "$stage/" \;
+          cp -R internal "$stage/internal"
+          find "$stage/internal" -type f -name '*_test.go' -delete
+          cp -R .temp/frontend "$stage/frontend/dist"
+          cp build/appicon.png "$stage/build/"
+          cp -R build/windows "$stage/build/windows"
+          wails_bin="$(go env GOPATH)/bin/wails"
+          (cd "$stage" && "$wails_bin" build -s -m -nosyncgomod -nocolour -tags webkit2_41 -ldflags "-X main.Version=${VERSION}")
+          cp -f "$stage/build/bin/ega-studio" build/bin/ega-studio-linux-amd64
+          chmod +x build/bin/ega-studio-linux-amd64
+
+      - name: Upload Studio artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-${{ matrix.target }}
+          path: build/bin/${{ matrix.artifact }}
+          retention-days: 1
+
+  publish:
+    name: Package & Publish Release
+    needs:
+      - frontend
+      - cli
+      - studio
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download all built artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: .temp/artifacts
+      - name: Assemble release assets and checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+          cp .temp/artifacts/cli-binaries/* release-assets/
+          cp .temp/artifacts/studio-windows-amd64/* release-assets/
+          cp .temp/artifacts/studio-darwin-arm64/* release-assets/
+          cp .temp/artifacts/studio-linux-amd64/* release-assets/
+          cp scripts/install.ps1 scripts/install.sh release-assets/
+
+          expected=(
+            ega-darwin-arm64
+            ega-linux-amd64
+            ega-studio-darwin-arm64.zip
+            ega-studio-linux-amd64
+            ega-studio-windows-amd64.exe
+            ega-windows-amd64.exe
+          )
+          : > release-assets/checksums.txt
+          for name in "${expected[@]}"; do
+            if [ ! -s "release-assets/${name}" ]; then
+              echo "缺少或为空的构建产物：${name}" >&2
+              exit 1
+            fi
+            hash="$(sha256sum "release-assets/${name}" | awk '{print tolower($1)}')"
+            printf '%s  %s\n' "$hash" "$name" >> release-assets/checksums.txt
+          done
+          ls -lh release-assets/
+          cat release-assets/checksums.txt
+
+      - name: Upload combined release bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: ega-forge-studio-${{ needs.frontend.outputs.version }}
+          path: release-assets/*
+          retention-days: 14
+
+      - name: Publish GitHub Release
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.frontend.outputs.version }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          mkdir -p .temp
+          awk -v ver="$VERSION" '
+            $0 ~ "^## " ver "([[:space:]]|$)" { in_section = 1; next }
+            in_section && /^## / { exit }
+            in_section { print }
+          ' CHANGELOG.md > .temp/release-notes.md
+          if [ ! -s .temp/release-notes.md ]; then
+            printf 'EGA Forge Studio %s\n' "$TAG" > .temp/release-notes.md
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "$TAG" --notes-file .temp/release-notes.md
+            gh release upload "$TAG" release-assets/* --clobber
+          else
+            gh release create "$TAG" release-assets/* --title "$TAG" --notes-file .temp/release-notes.md
+          fi
