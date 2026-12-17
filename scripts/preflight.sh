@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 发布前自检：在仓库根运行 bash scripts/preflight.sh [--skip-frontend] [--skip-gui]
 # 会打印每一条执行的命令并原样透传输出；最后把跨平台 CLI（Windows / Linux / macOS）与
-# Windows 桌面端及 checksums.txt 构建到 build/bin/，全部通过说明可以发布（见 README.md）。
+# 当前平台的桌面端及 checksums.txt 构建到 build/bin/，全部通过说明可以发布（见 README.md）。
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -58,21 +58,31 @@ worktree_snapshot() {
     git -C "$ROOT" status --porcelain --untracked-files=all 2>/dev/null
 }
 
-# 找 wails CLI：优先 GOPATH/bin（go install 的默认位置），再退回 PATH。
+# 找 Wails v2 CLI：优先 GOPATH/bin（go install 的默认位置），再退回 PATH，避免误用 Wails v3。
+is_wails_v2() {
+    local bin="$1" ver
+    ver="$("$bin" version 2>/dev/null || true)"
+    printf "%s" "$ver" | grep -Eq '(^|[[:space:]])v2\.'
+}
+
 find_wails() {
     local gopath
     gopath="$(go env GOPATH 2>/dev/null || true)"
     if [ -n "$gopath" ]; then
         for candidate in "$gopath/bin/wails.exe" "$gopath/bin/wails"; do
-            if [ -x "$candidate" ]; then
+            if [ -x "$candidate" ] && is_wails_v2 "$candidate"; then
                 WAILS="$candidate"
                 return 0
             fi
         done
     fi
     if command -v wails >/dev/null 2>&1; then
-        WAILS="$(command -v wails)"
-        return 0
+        local found
+        found="$(command -v wails)"
+        if is_wails_v2 "$found"; then
+            WAILS="$found"
+            return 0
+        fi
     fi
     return 1
 }
@@ -204,13 +214,11 @@ else
     run_in "npm run build（vue-tsc + vite）" "$ROOT" npm --prefix studio/frontend run build
 fi
 
-step "GUI（Windows 桌面端）"
+step "GUI（当前平台桌面端）"
 WAILS=""
 WAILS_VERSION="$(expected_wails_version)"
 if [ "$SKIP_FRONTEND" -eq 1 ] || [ "$SKIP_GUI" -eq 1 ]; then
     skip "GUI 构建（--skip-frontend/--skip-gui）"
-elif [ "$ON_WINDOWS" -ne 1 ]; then
-    skip "GUI 构建（当前非 Windows 平台，桌面端发布目标为 Windows amd64）"
 elif ! find_wails; then
     fail "找不到 wails（go install github.com/wailsapp/wails/v2/cmd/wails@${WAILS_VERSION}）"
 elif [ ! -d "$ROOT/.temp/frontend" ]; then
@@ -228,15 +236,54 @@ else
     cp -R "$ROOT/build/windows" "$stage/build/windows"
     ok "组装 .temp/studio 打包工程"
 
-    run_in "wails build" "$stage" "$WAILS" build -s -m -nosyncgomod -nocolour -ldflags "-X main.Version=$VERSION"
-    if [ -f "$stage/build/bin/ega-studio.exe" ]; then
-        if cp -f "$stage/build/bin/ega-studio.exe" "$ROOT/build/bin/ega-studio-windows-amd64.exe"; then
-            ok "输出 build/bin/ega-studio-windows-amd64.exe（$(wc -c < "$ROOT/build/bin/ega-studio-windows-amd64.exe" | tr -d ' ') 字节）"
+    host_arch="$(go env GOARCH 2>/dev/null || uname -m)"
+    wails_args=(build -s -m -nosyncgomod -nocolour -ldflags "-X main.Version=$VERSION")
+    if [ "$ON_WINDOWS" -eq 0 ] && [ "$ON_MACOS" -eq 0 ]; then
+        if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists webkit2gtk-4.1 && ! pkg-config --exists webkit2gtk-4.0; then
+            wails_args+=(-tags webkit2_41)
+        fi
+    fi
+
+    run_in "wails build" "$stage" "$WAILS" "${wails_args[@]}"
+    if [ "$ON_WINDOWS" -eq 1 ]; then
+        if [ -f "$stage/build/bin/ega-studio.exe" ]; then
+            if cp -f "$stage/build/bin/ega-studio.exe" "$ROOT/build/bin/ega-studio-windows-amd64.exe"; then
+                ok "输出 build/bin/ega-studio-windows-amd64.exe（$(wc -c < "$ROOT/build/bin/ega-studio-windows-amd64.exe" | tr -d ' ') 字节）"
+            else
+                fail "复制 build/bin/ega-studio-windows-amd64.exe 失败（先退出正在运行的 ega-studio.exe）"
+            fi
         else
-            fail "复制 build/bin/ega-studio-windows-amd64.exe 失败（先退出正在运行的 ega-studio.exe）"
+            fail "wails build 没有产出 .temp/studio/build/bin/ega-studio.exe"
+        fi
+    elif [ "$ON_MACOS" -eq 1 ]; then
+        if [ -d "$stage/build/bin/ega-studio.app" ]; then
+            rm -rf "$ROOT/build/bin/ega-studio.app"
+            if cp -R "$stage/build/bin/ega-studio.app" "$ROOT/build/bin/ega-studio.app"; then
+                ok "输出 build/bin/ega-studio.app"
+                zip_name="ega-studio-darwin-${host_arch}.zip"
+                rm -f "$ROOT/build/bin/$zip_name"
+                if ditto -c -k --sequesterRsrc --keepParent "$ROOT/build/bin/ega-studio.app" "$ROOT/build/bin/$zip_name"; then
+                    ok "输出 build/bin/${zip_name}（$(wc -c < "$ROOT/build/bin/$zip_name" | tr -d ' ') 字节）"
+                else
+                    fail "打包 build/bin/$zip_name 失败"
+                fi
+            else
+                fail "复制 build/bin/ega-studio.app 失败"
+            fi
+        else
+            fail "wails build 没有产出 .temp/studio/build/bin/ega-studio.app"
         fi
     else
-        fail "wails build 没有产出 .temp/studio/build/bin/ega-studio.exe"
+        linux_name="ega-studio-linux-${host_arch}"
+        if [ -f "$stage/build/bin/ega-studio" ]; then
+            if cp -f "$stage/build/bin/ega-studio" "$ROOT/build/bin/$linux_name"; then
+                ok "输出 build/bin/${linux_name}（$(wc -c < "$ROOT/build/bin/$linux_name" | tr -d ' ') 字节）"
+            else
+                fail "复制 build/bin/$linux_name 失败"
+            fi
+        else
+            fail "wails build 没有产出 .temp/studio/build/bin/ega-studio"
+        fi
     fi
 fi
 
@@ -244,7 +291,7 @@ step "校验清单"
 checksum_file="$ROOT/build/bin/checksums.txt"
 : > "$checksum_file"
 checksum_count=0
-for name in ega-darwin-arm64 ega-linux-amd64 ega-studio-windows-amd64.exe ega-windows-amd64.exe; do
+for name in ega-darwin-arm64 ega-linux-amd64 ega-studio-darwin-amd64.zip ega-studio-darwin-arm64.zip ega-studio-linux-amd64 ega-studio-linux-arm64 ega-studio-windows-amd64.exe ega-windows-amd64.exe; do
     asset_path="$ROOT/build/bin/$name"
     if [ -f "$asset_path" ]; then
         if hash="$(sha256_file "$asset_path")"; then

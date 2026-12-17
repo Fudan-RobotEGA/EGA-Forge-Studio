@@ -1,4 +1,4 @@
-// ega-studio 是 EGA Forge 的 Windows 图形上位机（Wails + WebView2）。
+// ega-studio 是 EGA Forge 的跨平台图形上位机（Wails，支持 Windows / macOS / Linux）。
 package main
 
 import (
@@ -6,11 +6,15 @@ import (
 	"flag"
 	"io"
 	"os"
+	stdruntime "runtime"
 	"strings"
 
 	"github.com/wailsapp/wails/v2"
+	"github.com/wailsapp/wails/v2/pkg/menu"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
+	"github.com/wailsapp/wails/v2/pkg/options/linux"
+	"github.com/wailsapp/wails/v2/pkg/options/mac"
 	"github.com/wailsapp/wails/v2/pkg/options/windows"
 )
 
@@ -39,7 +43,19 @@ func appFromArgs(args []string) *App {
 	return app
 }
 
+func studioMenu(goos string) *menu.Menu {
+	if goos != "darwin" {
+		return nil
+	}
+	appMenu := menu.NewMenu()
+	appMenu.Append(menu.AppMenu())
+	appMenu.Append(menu.EditMenu())
+	appMenu.Append(menu.WindowMenu())
+	return appMenu
+}
+
 func main() {
+	ensureGUIPath()
 	app := appFromArgs(os.Args[1:])
 	err := wails.Run(&options.App{
 		Title:            "EGA Forge Studio",
@@ -47,10 +63,22 @@ func main() {
 		Height:           defaultWindowHeight,
 		MinWidth:         minimumWindowWidth,
 		MinHeight:        minimumWindowHeight,
+		Menu:             studioMenu(stdruntime.GOOS),
 		AssetServer:      &assetserver.Options{Assets: assets},
 		BackgroundColour: &options.RGBA{R: 11, G: 18, B: 32, A: 1},
 		Windows: &windows.Options{
 			WebviewUserDataPath: webviewDataDir(),
+		},
+		Mac: &mac.Options{
+			DisableEscapeExitsFullscreen: true,
+			About: &mac.AboutInfo{
+				Title:   "EGA Forge Studio",
+				Message: "EGA-Forge 跨平台桌面上位机\n版本 " + Version,
+			},
+		},
+		Linux: &linux.Options{
+			ProgramName:      "ega-studio",
+			WebviewGpuPolicy: linux.WebviewGpuPolicyOnDemand,
 		},
 		OnStartup:     app.startup,
 		OnBeforeClose: app.beforeClose,

@@ -117,6 +117,8 @@ function quit(): void {
   });
 }
 
+const modKeyLabel = typeof navigator !== "undefined" && /mac/i.test(navigator.platform || navigator.userAgent) ? "Cmd" : "Ctrl";
+
 function showHelp(): void {
   closeMore();
   dialog.value = {
@@ -129,8 +131,8 @@ function showHelp(): void {
       "双击 / F = 回到最新",
       "空格 = 暂停采样",
       "回车（变量输入框）= 发送写入",
-      "Ctrl + 1..7 = 切换页面",
-      "Ctrl + S（配置页）= 保存配置",
+      `${modKeyLabel} + 1..7 = 切换页面`,
+      `${modKeyLabel} + S（配置页）= 保存配置`,
       "? 或 F1 = 打开这张表",
       "Esc = 关闭弹窗"
     ].join("\n")
@@ -181,7 +183,7 @@ function onKeyDown(event: KeyboardEvent): void {
     }
     return;
   }
-  if (event.ctrlKey && !event.shiftKey && !event.altKey && /^[1-7]$/.test(event.key)) {
+  if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && /^[1-7]$/.test(event.key)) {
     const page = pages[Number(event.key) - 1];
     if (page) {
       event.preventDefault();
