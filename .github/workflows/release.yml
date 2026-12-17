@@ -108,9 +108,6 @@ jobs:
           - os: windows-latest
             target: windows-amd64
             artifact: ega-studio-windows-amd64.exe
-          - os: macos-latest
-            target: darwin-arm64
-            artifact: ega-studio-darwin-arm64.zip
           - os: ubuntu-latest
             target: linux-amd64
             artifact: ega-studio-linux-amd64
@@ -182,27 +179,6 @@ jobs:
           }
           Copy-Item "$stage/build/bin/ega-studio.exe" build/bin/ega-studio-windows-amd64.exe -Force
 
-      - name: Build macOS Studio
-        if: matrix.target == 'darwin-arm64'
-        shell: bash
-        env:
-          VERSION: ${{ needs.frontend.outputs.version }}
-        run: |
-          set -euo pipefail
-          stage="$GITHUB_WORKSPACE/.temp/studio"
-          rm -rf "$stage"
-          mkdir -p "$stage/frontend" "$stage/build" build/bin
-          cp go.mod go.sum studio/wails.json "$stage/"
-          find studio -maxdepth 1 -type f -name '*.go' ! -name '*_test.go' -exec cp {} "$stage/" \;
-          cp -R internal "$stage/internal"
-          find "$stage/internal" -type f -name '*_test.go' -delete
-          cp -R .temp/frontend "$stage/frontend/dist"
-          cp build/appicon.png "$stage/build/"
-          cp -R build/windows "$stage/build/windows"
-          wails_bin="$(go env GOPATH)/bin/wails"
-          (cd "$stage" && "$wails_bin" build -s -m -nosyncgomod -nocolour -platform darwin/arm64 -ldflags "-X main.Version=${VERSION}")
-          ditto -c -k --sequesterRsrc --keepParent "$stage/build/bin/ega-studio.app" build/bin/ega-studio-darwin-arm64.zip
-
       - name: Build Linux Studio
         if: matrix.target == 'linux-amd64'
         shell: bash
@@ -255,14 +231,12 @@ jobs:
           mkdir -p release-assets
           cp .temp/artifacts/cli-binaries/* release-assets/
           cp .temp/artifacts/studio-windows-amd64/* release-assets/
-          cp .temp/artifacts/studio-darwin-arm64/* release-assets/
           cp .temp/artifacts/studio-linux-amd64/* release-assets/
           cp scripts/install.ps1 scripts/install.sh release-assets/
 
           expected=(
             ega-darwin-arm64
             ega-linux-amd64
-            ega-studio-darwin-arm64.zip
             ega-studio-linux-amd64
             ega-studio-windows-amd64.exe
             ega-windows-amd64.exe
