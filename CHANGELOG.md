@@ -2,6 +2,12 @@
 
 本文件记录 EGA-Forge Studio（`EGA-CLI` 与 `EGA-Studio`）的独立发布变更。
 
+## 0.6.12
+
+- 全面支持 Windows / Linux / macOS 三端 EGA-Studio 的安装、更新与启动：`ega update`（含 `--studio`）与 `ega studio` 适配 Linux（`~/.ega/studio/ega-studio`）和 macOS（`~/.ega/studio/ega-studio.app`，支持 `.zip` 校验解压、清除隔离属性与原子替换）。
+- 更新 Linux / macOS 共用安装脚本 `scripts/install.sh`，默认同时安装 `ega` CLI 与对应平台的 EGA-Studio 桌面端（支持 `--cli-only` / `EGA_CLI_ONLY=1` 跳过桌面端）。
+- 将 GitHub Actions 自动发布流水线（`.github/workflows/release.yml`）升级为两阶段发布：三端 CLI 与 Windows / Linux 桌面端构建完成后立即发布 Release，macOS 桌面端构建完成后自动补传并合并 `checksums.txt`；`ega update` 与 `install.sh` 在窗口期内缺失桌面端资产时优雅跳过而不中断 CLI 更新。
+
 ## 0.6.11
 
 - EGA-Studio 桌面端新增 macOS 与 Linux 平台适配：补齐 macOS 原生应用菜单（支持 `Cmd+C/V/X/A/Z` 与 `Cmd+1..7` 页面切换）、macOS/Linux 本地目录与文件打开（`open` / `xdg-open`），并在图形启动器下自动补全常用工具链 `PATH`。
