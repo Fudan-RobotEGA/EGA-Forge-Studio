@@ -26,13 +26,13 @@ func NewStudioCommand(settings *utils.Options) *cobra.Command {
 		RunE: func(_ *cobra.Command, _ []string) error {
 			asset, supported := update.SelfUpdateStudioAsset(runtime.GOOS, runtime.GOARCH)
 			if !supported {
-				return fmt.Errorf("当前平台 %s/%s 暂不提供 EGA-Studio，请在 Windows amd64 上启动", runtime.GOOS, runtime.GOARCH)
+				return fmt.Errorf("当前平台 %s/%s 暂不提供 EGA-Studio 预编译桌面端", runtime.GOOS, runtime.GOARCH)
 			}
 			cli, err := os.Executable()
 			if err != nil {
 				return fmt.Errorf("无法定位 EGA-CLI：%w", err)
 			}
-			path, err := findStudio(filepath.Dir(cli), asset)
+			path, err := findStudio(filepath.Dir(cli), asset, runtime.GOOS)
 			if err != nil {
 				return err
 			}
@@ -51,9 +51,25 @@ func NewStudioCommand(settings *utils.Options) *cobra.Command {
 }
 
 // 优先使用与 CLI 一同解压或构建的程序，再查找安装版。避免从当前工程目录搜索程序。
-func findStudio(cliDir, asset string) (string, error) {
-	for _, name := range []string{asset, "ega-studio.exe"} {
-		path := filepath.Join(cliDir, name)
+func findStudio(cliDir, asset, goos string) (string, error) {
+	var localCandidates []string
+	switch goos {
+	case "windows":
+		localCandidates = []string{
+			filepath.Join(cliDir, asset),
+			filepath.Join(cliDir, "ega-studio.exe"),
+		}
+	case "darwin":
+		localCandidates = []string{
+			filepath.Join(cliDir, "ega-studio.app", "Contents", "MacOS", "ega-studio"),
+		}
+	default:
+		localCandidates = []string{
+			filepath.Join(cliDir, asset),
+			filepath.Join(cliDir, "ega-studio"),
+		}
+	}
+	for _, path := range localCandidates {
 		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
 			return path, nil
 		}
@@ -62,7 +78,11 @@ func findStudio(cliDir, asset string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	path, err := filepath.Abs(filepath.Join(home, "studio", "ega-studio.exe"))
+	installed := update.StudioInstallTarget(home, goos)
+	if goos == "darwin" {
+		installed = filepath.Join(installed, "Contents", "MacOS", "ega-studio")
+	}
+	path, err := filepath.Abs(installed)
 	if err != nil {
 		return "", err
 	}

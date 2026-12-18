@@ -150,6 +150,80 @@ func TestSelfUpdateRetryAfterStudioFailure(t *testing.T) {
 	}
 }
 
+func TestSelfUpdateLinuxAndMacOSPendingStudioAsset(t *testing.T) {
+	t.Run("Linux安装Studio", func(t *testing.T) {
+		home := t.TempDir()
+		var gotOpts []update.SelfUpdateAssetOptions
+		deps := selfUpdateDependencies{
+			goos: "linux", goarch: "amd64",
+			resolveTag: func(string) (string, error) { return "v0.6.12", nil },
+			homeDir:    func() (string, error) { return home, nil },
+			cliTarget:  func() (string, error) { return filepath.Join(home, "cli", "ega"), nil },
+			fetchChecksums: func(string) (map[string]string, error) {
+				return map[string]string{
+					"ega-linux-amd64":        "cli-hash",
+					"ega-studio-linux-amd64": "studio-hash",
+				}, nil
+			},
+			install: func(opts update.SelfUpdateAssetOptions) error {
+				gotOpts = append(gotOpts, opts)
+				writeUpdateTestFile(t, opts.TargetPath, "bin")
+				return nil
+			},
+		}
+		var out bytes.Buffer
+		cmd := &cobra.Command{}
+		cmd.SetOut(&out)
+		if err := runSelfUpdateWithDependencies(cmd, selfUpdateRequest{CurrentVersion: "0.6.12", WithStudio: true}, deps); err != nil {
+			t.Fatal(err)
+		}
+		if len(gotOpts) != 1 || gotOpts[0].AssetName != "ega-studio-linux-amd64" || gotOpts[0].TargetPath != filepath.Join(home, "studio", "ega-studio") {
+			t.Fatalf("Linux Studio 安装参数不符合预期：%+v", gotOpts)
+		}
+	})
+
+	t.Run("macOS两阶段窗口期优雅跳过Studio", func(t *testing.T) {
+		home := t.TempDir()
+		studioApp := filepath.Join(home, "studio", "ega-studio.app")
+		versionPath := filepath.Join(home, "studio", "VERSION")
+		writeUpdateTestFile(t, filepath.Join(studioApp, "Contents", "MacOS", "ega-studio"), "old-app")
+		writeUpdateTestFile(t, versionPath, "v0.6.11\n")
+
+		var installed []string
+		deps := selfUpdateDependencies{
+			goos: "darwin", goarch: "arm64",
+			resolveTag: func(string) (string, error) { return "v0.6.12", nil },
+			homeDir:    func() (string, error) { return home, nil },
+			cliTarget:  func() (string, error) { return filepath.Join(home, "cli", "ega"), nil },
+			fetchChecksums: func(string) (map[string]string, error) {
+				return map[string]string{
+					"ega-darwin-arm64": "cli-hash",
+				}, nil
+			},
+			install: func(opts update.SelfUpdateAssetOptions) error {
+				installed = append(installed, opts.AssetName)
+				writeUpdateTestFile(t, opts.TargetPath, "new-cli")
+				return nil
+			},
+		}
+		var out bytes.Buffer
+		cmd := &cobra.Command{}
+		cmd.SetOut(&out)
+		if err := runSelfUpdateWithDependencies(cmd, selfUpdateRequest{CurrentVersion: "0.6.11"}, deps); err != nil {
+			t.Fatalf("窗口期缺失 Studio 资产不应报错：%v", err)
+		}
+		if !reflect.DeepEqual(installed, []string{"ega-darwin-arm64"}) {
+			t.Fatalf("仅应更新 CLI，实际安装：%v", installed)
+		}
+		if !strings.Contains(out.String(), "已跳过 EGA-Studio 更新") {
+			t.Fatalf("输出应提示已跳过 Studio 更新：%s", out.String())
+		}
+		if version, _ := os.ReadFile(versionPath); string(version) != "v0.6.11\n" {
+			t.Fatalf("跳过 Studio 时不应覆写 VERSION：%q", version)
+		}
+	})
+}
+
 func testSelfUpdateDependencies(home string, install func(update.SelfUpdateAssetOptions) error) selfUpdateDependencies {
 	return selfUpdateDependencies{
 		goos: "windows", goarch: "amd64",

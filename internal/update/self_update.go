@@ -5,10 +5,11 @@ package update
 //
 // 从公开仓库 Fudan-RobotEGA/ega-forge-studio 的 GitHub Release 获取最新或指定标签，
 // 下载对应平台的带后缀资产（ega-windows-amd64.exe、ega-linux-amd64、ega-darwin-arm64、
-// ega-studio-windows-amd64.exe）以及 checksums.txt，经 SHA-256、文件头魔数与
-// 冒烟校验后原子替换本地二进制。
+// ega-studio-windows-amd64.exe、ega-studio-linux-amd64、ega-studio-darwin-arm64.zip）
+// 以及 checksums.txt，经 SHA-256、文件头魔数与冒烟校验后原子替换本地程序。
 
 import (
+	"archive/zip"
 	"bufio"
 	"bytes"
 	"context"
@@ -66,10 +67,28 @@ func SelfUpdateCLIAsset(goos, goarch string) (string, bool) {
 
 // SelfUpdateStudioAsset 返回指定平台与架构对应的 Studio 桌面端发布资产名。
 func SelfUpdateStudioAsset(goos, goarch string) (string, bool) {
-	if goos == "windows" && goarch == "amd64" {
+	switch goos + "/" + goarch {
+	case "windows/amd64":
 		return "ega-studio-windows-amd64.exe", true
+	case "linux/amd64":
+		return "ega-studio-linux-amd64", true
+	case "darwin/arm64":
+		return "ega-studio-darwin-arm64.zip", true
+	default:
+		return "", false
 	}
-	return "", false
+}
+
+// StudioInstallTarget 返回指定平台上 EGA-Studio 的默认安装路径。
+func StudioInstallTarget(egaHome, goos string) string {
+	switch goos {
+	case "windows":
+		return filepath.Join(egaHome, "studio", "ega-studio.exe")
+	case "darwin":
+		return filepath.Join(egaHome, "studio", "ega-studio.app")
+	default:
+		return filepath.Join(egaHome, "studio", "ega-studio")
+	}
 }
 
 // EGAHomeDir 返回用户的 ~/.ega 根目录（支持 EGA_HOME 环境变量覆盖）。
@@ -323,6 +342,9 @@ func DownloadAndInstallSelfUpdate(opts SelfUpdateAssetOptions) error {
 	if err := verifyFileSHA256(staged, opts.ExpectedHash); err != nil {
 		return err
 	}
+	if opts.GOOS == "darwin" && strings.HasSuffix(strings.ToLower(opts.AssetName), ".zip") {
+		return installMacOSAppZip(staged, opts.AssetName, opts.TargetPath)
+	}
 	if err := verifyExecutableBinary(staged, opts.AssetName, opts.GOOS); err != nil {
 		return err
 	}
@@ -513,6 +535,154 @@ func replaceExecutable(current, staged string) error {
 		return err
 	}
 	_ = os.Remove(backup)
+	return nil
+}
+
+// installMacOSAppZip 校验并解压 macOS .app 压缩包，再原子替换目标目录。
+func installMacOSAppZip(zipPath, assetName, targetPath string) error {
+	if err := verifyZipArchive(zipPath, assetName); err != nil {
+		return err
+	}
+	targetDir := filepath.Dir(targetPath)
+	extractDir, err := os.MkdirTemp(targetDir, ".ega-studio-extract-*")
+	if err != nil {
+		return fmt.Errorf("创建解压临时目录失败：%w", err)
+	}
+	defer func() { _ = os.RemoveAll(extractDir) }()
+
+	if err := extractZipArchive(zipPath, extractDir); err != nil {
+		return fmt.Errorf("解压 %s 失败：%w", assetName, err)
+	}
+	appDir := filepath.Join(extractDir, filepath.Base(targetPath))
+	if info, err := os.Stat(appDir); err != nil || !info.IsDir() {
+		appDir = filepath.Join(extractDir, "ega-studio.app")
+		if info, err := os.Stat(appDir); err != nil || !info.IsDir() {
+			return fmt.Errorf("%s 中未找到有效的 ega-studio.app 应用包", assetName)
+		}
+	}
+	appBin := filepath.Join(appDir, "Contents", "MacOS", "ega-studio")
+	if err := verifyExecutableBinary(appBin, assetName, "darwin"); err != nil {
+		return err
+	}
+	if err := os.Chmod(appBin, 0o755); err != nil {
+		return fmt.Errorf("设置可执行权限失败：%w", err)
+	}
+	if runtime.GOOS == "darwin" {
+		_ = exec.Command("xattr", "-dr", "com.apple.quarantine", appDir).Run()
+	}
+	return replaceDirectory(targetPath, appDir)
+}
+
+func verifyZipArchive(path, asset string) error {
+	info, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	if info.Size() < selfUpdateMinAssetSize {
+		return fmt.Errorf("下载到的 %s 只有 %d 字节，不是有效的发布资产", asset, info.Size())
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	var magic [4]byte
+	_, readErr := io.ReadFull(file, magic[:])
+	_ = file.Close()
+	if readErr != nil {
+		return fmt.Errorf("无法读取 %s 文件头：%w", asset, readErr)
+	}
+	if magic[0] != 'P' || magic[1] != 'K' || magic[2] != 0x03 || magic[3] != 0x04 {
+		return fmt.Errorf("%s 不是有效的 ZIP 压缩包", asset)
+	}
+	return nil
+}
+
+func extractZipArchive(zipPath, destDir string) error {
+	reader, err := zip.OpenReader(zipPath)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = reader.Close() }()
+
+	cleanDest := filepath.Clean(destDir)
+	for _, entry := range reader.File {
+		name := filepath.Clean(entry.Name)
+		if name == "." || name == "__MACOSX" || strings.HasPrefix(name, "__MACOSX"+string(filepath.Separator)) {
+			continue
+		}
+		target := filepath.Join(cleanDest, name)
+		rel, err := filepath.Rel(cleanDest, target)
+		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return fmt.Errorf("压缩包包含非法路径：%s", entry.Name)
+		}
+		mode := entry.Mode()
+		if entry.FileInfo().IsDir() {
+			if err := os.MkdirAll(target, 0o755); err != nil {
+				return err
+			}
+			continue
+		}
+		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+			return err
+		}
+		if mode&os.ModeSymlink != 0 {
+			rc, err := entry.Open()
+			if err != nil {
+				return err
+			}
+			linkBytes, readErr := io.ReadAll(rc)
+			_ = rc.Close()
+			if readErr != nil {
+				return readErr
+			}
+			_ = os.Remove(target)
+			if err := os.Symlink(string(linkBytes), target); err != nil {
+				return err
+			}
+			continue
+		}
+		rc, err := entry.Open()
+		if err != nil {
+			return err
+		}
+		perm := mode.Perm()
+		if perm == 0 {
+			perm = 0o644
+		}
+		out, err := os.OpenFile(target, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, perm)
+		if err != nil {
+			_ = rc.Close()
+			return err
+		}
+		_, copyErr := io.Copy(out, rc)
+		closeOutErr := out.Close()
+		closeInErr := rc.Close()
+		if copyErr != nil {
+			return copyErr
+		}
+		if closeOutErr != nil {
+			return closeOutErr
+		}
+		if closeInErr != nil {
+			return closeInErr
+		}
+	}
+	return nil
+}
+
+func replaceDirectory(current, staged string) error {
+	backup := current + ".old"
+	_ = os.RemoveAll(backup)
+	if _, err := os.Stat(current); err == nil {
+		if err := os.Rename(current, backup); err != nil {
+			return fmt.Errorf("无法替换 %s（可能仍在运行）：%w", current, err)
+		}
+	}
+	if err := os.Rename(staged, current); err != nil {
+		_ = os.Rename(backup, current)
+		return err
+	}
+	_ = os.RemoveAll(backup)
 	return nil
 }
 

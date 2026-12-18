@@ -17,7 +17,7 @@ func TestFindStudio(t *testing.T) {
 	t.Chdir(project)
 	// 工程中的同名文件不应被执行。
 	writeTestFile(t, project, "ega-studio.exe", "")
-	if _, err := findStudio(cli, asset); err == nil || !strings.Contains(err.Error(), "ega update --studio") {
+	if _, err := findStudio(cli, asset, "windows"); err == nil || !strings.Contains(err.Error(), "ega update --studio") {
 		t.Fatalf("未安装时应提示安装命令，得到 %v", err)
 	}
 	for _, tc := range []struct{ dir, name string }{
@@ -26,10 +26,37 @@ func TestFindStudio(t *testing.T) {
 		{cli, asset},
 	} {
 		writeTestFile(t, tc.dir, tc.name, "")
-		got, err := findStudio(cli, asset)
+		got, err := findStudio(cli, asset, "windows")
 		if err != nil || got != filepath.Join(tc.dir, tc.name) {
 			t.Fatalf("查找 %s：%q, %v", tc.name, got, err)
 		}
+	}
+}
+
+func TestFindStudioLinuxAndDarwin(t *testing.T) {
+	home, cli := t.TempDir(), t.TempDir()
+	t.Setenv("EGA_HOME", home)
+
+	// Linux: 优先安装目录，再被 CLI 同目录覆盖。
+	writeTestFile(t, home, "studio/ega-studio", "")
+	if got, err := findStudio(cli, "ega-studio-linux-amd64", "linux"); err != nil || got != filepath.Join(home, "studio", "ega-studio") {
+		t.Fatalf("Linux 安装目录查找失败：%q, %v", got, err)
+	}
+	writeTestFile(t, cli, "ega-studio-linux-amd64", "")
+	if got, err := findStudio(cli, "ega-studio-linux-amd64", "linux"); err != nil || got != filepath.Join(cli, "ega-studio-linux-amd64") {
+		t.Fatalf("Linux CLI 同目录查找失败：%q, %v", got, err)
+	}
+
+	// macOS: 解析 .app 内部可执行文件。
+	writeTestFile(t, home, "studio/ega-studio.app/Contents/MacOS/ega-studio", "")
+	wantHome := filepath.Join(home, "studio", "ega-studio.app", "Contents", "MacOS", "ega-studio")
+	if got, err := findStudio(cli, "ega-studio-darwin-arm64.zip", "darwin"); err != nil || got != wantHome {
+		t.Fatalf("macOS 安装目录查找失败：%q, %v", got, err)
+	}
+	writeTestFile(t, cli, "ega-studio.app/Contents/MacOS/ega-studio", "")
+	wantCLI := filepath.Join(cli, "ega-studio.app", "Contents", "MacOS", "ega-studio")
+	if got, err := findStudio(cli, "ega-studio-darwin-arm64.zip", "darwin"); err != nil || got != wantCLI {
+		t.Fatalf("macOS CLI 同目录查找失败：%q, %v", got, err)
 	}
 }
 

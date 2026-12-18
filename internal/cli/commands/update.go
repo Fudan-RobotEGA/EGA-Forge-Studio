@@ -52,7 +52,7 @@ func NewUpdateCommand(currentVersion string) *cobra.Command {
 
 	command.Flags().BoolVar(&checkOnly, "check", false, "仅检查是否有新版本，不下载安装")
 	command.Flags().BoolVar(&cliOnly, "cli-only", false, "仅更新 EGA-CLI，跳过 EGA-Studio 桌面端")
-	command.Flags().BoolVar(&withStudio, "studio", false, "同时安装或更新 EGA-Studio 桌面端（Windows）")
+	command.Flags().BoolVar(&withStudio, "studio", false, "同时安装或更新 EGA-Studio 桌面端")
 	command.Flags().BoolVar(&force, "force", false, "即使已是目标版本也强制重新安装")
 	return command
 }
@@ -110,7 +110,7 @@ func runSelfUpdateWithDependencies(cmd *cobra.Command, req selfUpdateRequest, de
 		update.Record(egaHome, "", tag)
 	}
 	studioAsset, studioSupported := update.SelfUpdateStudioAsset(deps.goos, deps.goarch)
-	studioTarget := filepath.Join(egaHome, "studio", "ega-studio.exe")
+	studioTarget := update.StudioInstallTarget(egaHome, deps.goos)
 	studioVersionPath := filepath.Join(egaHome, "studio", "VERSION")
 	updateStudio := false
 	if !req.CLIOnly && studioSupported {
@@ -170,9 +170,14 @@ func runSelfUpdateWithDependencies(cmd *cobra.Command, req selfUpdateRequest, de
 	}
 
 	if updateStudio {
+		expectedStudioHash := checksums[studioAsset]
+		if expectedStudioHash == "" {
+			_, _ = fmt.Fprintln(out, utils.FormatStatus("WARN", fmt.Sprintf("当前版本 %s 暂未包含 %s（若刚发布，桌面端可能仍在构建中），已跳过 EGA-Studio 更新；请稍后重试 ega update --studio。", tag, studioAsset)))
+			return nil
+		}
 		_, _ = fmt.Fprintln(out, utils.FormatStatus("INFO", fmt.Sprintf("正在下载并更新 EGA-Studio（%s）...", studioAsset)))
 		if err := deps.install(update.SelfUpdateAssetOptions{
-			Tag: tag, AssetName: studioAsset, ExpectedHash: checksums[studioAsset],
+			Tag: tag, AssetName: studioAsset, ExpectedHash: expectedStudioHash,
 			TargetPath: studioTarget, CacheDir: filepath.Join(egaHome, "studio", "cache"),
 			GOOS: deps.goos,
 		}); err != nil {

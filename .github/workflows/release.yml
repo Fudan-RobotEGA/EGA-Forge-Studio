@@ -144,8 +144,8 @@ jobs:
           go install "github.com/wailsapp/wails/v2/cmd/wails@$version"
           exit $LASTEXITCODE
 
-      - name: Install matching Wails v2 CLI (Unix)
-        if: matrix.target != 'windows-amd64'
+      - name: Install matching Wails v2 CLI (Linux)
+        if: matrix.target == 'linux-amd64'
         shell: bash
         run: |
           set -euo pipefail
@@ -208,8 +208,56 @@ jobs:
           path: build/bin/${{ matrix.artifact }}
           retention-days: 1
 
+  studio-macos:
+    name: Build Studio (darwin-arm64)
+    needs: frontend
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Download frontend dist
+        uses: actions/download-artifact@v4
+        with:
+          name: studio-frontend
+          path: .temp/frontend
+      - name: Install matching Wails v2 CLI (macOS)
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(go list -m -f '{{.Version}}' github.com/wailsapp/wails/v2)"
+          go install "github.com/wailsapp/wails/v2/cmd/wails@${version}"
+      - name: Build macOS Studio
+        shell: bash
+        env:
+          VERSION: ${{ needs.frontend.outputs.version }}
+        run: |
+          set -euo pipefail
+          stage="$GITHUB_WORKSPACE/.temp/studio"
+          rm -rf "$stage"
+          mkdir -p "$stage/frontend" "$stage/build" build/bin
+          cp go.mod go.sum studio/wails.json "$stage/"
+          find studio -maxdepth 1 -type f -name '*.go' ! -name '*_test.go' -exec cp {} "$stage/" \;
+          cp -R internal "$stage/internal"
+          find "$stage/internal" -type f -name '*_test.go' -delete
+          cp -R .temp/frontend "$stage/frontend/dist"
+          cp build/appicon.png "$stage/build/"
+          cp -R build/windows "$stage/build/windows"
+          wails_bin="$(go env GOPATH)/bin/wails"
+          (cd "$stage" && "$wails_bin" build -s -m -nosyncgomod -nocolour -platform darwin/arm64 -ldflags "-X main.Version=${VERSION}")
+          ditto -c -k --sequesterRsrc --keepParent "$stage/build/bin/ega-studio.app" build/bin/ega-studio-darwin-arm64.zip
+      - name: Upload macOS Studio artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-darwin-arm64
+          path: build/bin/ega-studio-darwin-arm64.zip
+          retention-days: 1
+
   publish:
-    name: Package & Publish Release
+    name: Stage 1 - Publish CLI + Windows & Linux Studio
     needs:
       - frontend
       - cli
@@ -220,9 +268,10 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
-      - name: Download all built artifacts
+      - name: Download Stage 1 artifacts
         uses: actions/download-artifact@v4
         with:
+          pattern: '{cli-binaries,studio-windows-amd64,studio-linux-amd64}'
           path: .temp/artifacts
       - name: Assemble release assets and checksums
         shell: bash
@@ -253,7 +302,7 @@ jobs:
           ls -lh release-assets/
           cat release-assets/checksums.txt
 
-      - name: Upload combined release bundle
+      - name: Upload Stage 1 release bundle
         uses: actions/upload-artifact@v4
         with:
           name: ega-forge-studio-${{ needs.frontend.outputs.version }}
@@ -284,3 +333,51 @@ jobs:
           else
             gh release create "$TAG" release-assets/* --title "$TAG" --notes-file .temp/release-notes.md
           fi
+
+  publish-macos:
+    name: Stage 2 - Append macOS Studio
+    needs:
+      - frontend
+      - publish
+      - studio-macos
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Download macOS Studio artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: studio-darwin-arm64
+          path: .temp/macos-asset
+
+      - name: Upload macOS Studio bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ega-forge-studio-${{ needs.frontend.outputs.version }}-macos
+          path: .temp/macos-asset/ega-studio-darwin-arm64.zip
+          retention-days: 14
+
+      - name: Append macOS Studio to GitHub Release
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          asset=".temp/macos-asset/ega-studio-darwin-arm64.zip"
+          if [ ! -s "$asset" ]; then
+            echo "缺少或为空的构建产物：ega-studio-darwin-arm64.zip" >&2
+            exit 1
+          fi
+          mkdir -p .temp/macos-publish
+          gh release download "$TAG" -p checksums.txt -D .temp/macos-publish
+          hash="$(sha256sum "$asset" | awk '{print tolower($1)}')"
+          {
+            awk '$2 != "ega-studio-darwin-arm64.zip"' .temp/macos-publish/checksums.txt
+            printf '%s  ega-studio-darwin-arm64.zip\n' "$hash"
+          } | LC_ALL=C sort -k2,2 > .temp/macos-publish/checksums.new
+          mv .temp/macos-publish/checksums.new .temp/macos-publish/checksums.txt
+          cat .temp/macos-publish/checksums.txt
+          gh release upload "$TAG" "$asset" .temp/macos-publish/checksums.txt --clobber

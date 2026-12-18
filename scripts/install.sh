@@ -8,6 +8,7 @@
 # Environment variables (for piped install):
 #   EGA_VERSION=v0.5.0        Install a specific version (default: latest release)
 #   EGA_HOME=/path/to/.ega    Custom install root (default: $HOME/.ega)
+#   EGA_CLI_ONLY=1            Install CLI only (skip EGA-Studio desktop app)
 #   EGA_NO_MODIFY_PATH=1      Do not modify shell profile PATH
 set -eu
 
@@ -18,6 +19,7 @@ RELEASE_BASE="${EGA_RELEASE_BASE:-https://github.com/$REPO/releases/download}"
 RELEASE_BASE="${RELEASE_BASE%/}"
 
 VERSION="${EGA_VERSION:-}"
+CLI_ONLY="${EGA_CLI_ONLY:-0}"
 NO_MODIFY_PATH="${EGA_NO_MODIFY_PATH:-0}"
 
 usage() {
@@ -27,10 +29,11 @@ EGA Forge Studio Linux / macOS Installer
 Usage:
   curl -fsSL https://github.com/Fudan-RobotEGA/ega-forge-studio/releases/latest/download/install.sh | bash
   curl -fsSL https://github.com/Fudan-RobotEGA/ega-forge-studio/releases/latest/download/install.sh | zsh
-  sh scripts/install.sh [--version v0.5.0] [--no-modify-path]
+  sh scripts/install.sh [--version v0.5.0] [--cli-only] [--no-modify-path]
 
 Default install path:
-  CLI : ~/.ega/cli/ega (added to ~/.bashrc or ~/.zshrc)
+  CLI    : ~/.ega/cli/ega (added to ~/.bashrc or ~/.zshrc)
+  Studio : ~/.ega/studio/ega-studio (Linux) or ~/.ega/studio/ega-studio.app (macOS)
 EOF
 }
 
@@ -48,6 +51,10 @@ while [ "$#" -gt 0 ]; do
             ;;
         --version=*)
             VERSION="${1#*=}"
+            shift
+            ;;
+        --cli-only)
+            CLI_ONLY=1
             shift
             ;;
         --no-modify-path)
@@ -83,8 +90,16 @@ detect_asset() {
         *) die "Unsupported CPU architecture: $arch_name" ;;
     esac
     case "${OS}/${ARCH}" in
-        linux/amd64)  ASSET="ega-linux-amd64" ;;
-        darwin/arm64) ASSET="ega-darwin-arm64" ;;
+        linux/amd64)
+            ASSET="ega-linux-amd64"
+            STUDIO_ASSET="ega-studio-linux-amd64"
+            STUDIO_TARGET_NAME="ega-studio"
+            ;;
+        darwin/arm64)
+            ASSET="ega-darwin-arm64"
+            STUDIO_ASSET="ega-studio-darwin-arm64.zip"
+            STUDIO_TARGET_NAME="ega-studio.app"
+            ;;
         *)
             die "No prebuilt asset for ${OS}/${ARCH} (supported: linux/amd64, darwin/arm64)"
             ;;
@@ -151,11 +166,17 @@ sha256_file() {
     fi
 }
 
+checksum_for_asset() {
+    asset_name="$1"
+    checksum_file="$2"
+    awk -v name="$asset_name" '$2 == name { print tolower($1); exit }' "$checksum_file"
+}
+
 verify_checksum() {
     file_path="$1"
     asset_name="$2"
     checksum_file="$3"
-    expected="$(awk -v name="$asset_name" '$2 == name { print tolower($1); exit }' "$checksum_file")"
+    expected="$(checksum_for_asset "$asset_name" "$checksum_file")"
     [ -n "$expected" ] || die "checksums.txt is missing SHA-256 entry for $asset_name"
     actual="$(sha256_file "$file_path")"
     [ "$actual" = "$expected" ] || die "SHA-256 mismatch for $asset_name (expected $expected, got $actual)"
@@ -214,12 +235,17 @@ detect_asset
 EGA_HOME="${EGA_HOME:-$HOME/.ega}"
 CLI_DIR="$EGA_HOME/cli"
 CLI_CACHE="$CLI_DIR/cache"
-mkdir -p "$CLI_CACHE"
+STUDIO_DIR="$EGA_HOME/studio"
+STUDIO_CACHE="$STUDIO_DIR/cache"
+mkdir -p "$CLI_CACHE" "$STUDIO_CACHE"
 
 CHECKSUM_FILE="$CLI_CACHE/checksums.txt"
 STAGED_CLI="$CLI_CACHE/$ASSET.tmp"
+STAGED_STUDIO="$STUDIO_CACHE/$STUDIO_ASSET.tmp"
+STUDIO_EXTRACT_DIR="$STUDIO_CACHE/extract-$$"
 cleanup() {
-    rm -f "$CHECKSUM_FILE" "$STAGED_CLI" "$CLI_CACHE/latest.json"
+    rm -f "$CHECKSUM_FILE" "$STAGED_CLI" "$STAGED_STUDIO" "$CLI_CACHE/latest.json"
+    rm -rf "$STUDIO_EXTRACT_DIR"
 }
 trap cleanup EXIT
 
@@ -272,6 +298,65 @@ TARGET_CLI="$CLI_DIR/ega"
 mv -f "$STAGED_CLI" "$TARGET_CLI" || die "Failed to install $TARGET_CLI"
 ok "Installed $TARGET_CLI"
 
+INSTALLED_STUDIO=""
+step "Install EGA-Studio"
+if [ "$CLI_ONLY" = "1" ]; then
+    info "Skipped EGA-Studio installation (--cli-only / EGA_CLI_ONLY=1)"
+else
+    studio_expected="$(checksum_for_asset "$STUDIO_ASSET" "$CHECKSUM_FILE")"
+    if [ -z "$studio_expected" ]; then
+        info "$STUDIO_ASSET is not in $TAG checksums.txt yet (desktop build may still be in progress); skipped Studio installation."
+        info "Run 'ega update --studio' later to install EGA-Studio."
+    else
+        STUDIO_URL="$RELEASE_BASE/$TAG/$STUDIO_ASSET"
+        info "$STUDIO_URL"
+        download_file "$STUDIO_URL" "$STAGED_STUDIO"
+        verify_checksum "$STAGED_STUDIO" "$STUDIO_ASSET" "$CHECKSUM_FILE"
+
+        studio_size="$(wc -c < "$STAGED_STUDIO" | tr -d ' ')"
+        [ "$studio_size" -ge 1048576 ] || die "$STUDIO_ASSET is too small (${studio_size} B); not a valid release asset"
+        studio_magic="$(od -An -tx1 -N4 "$STAGED_STUDIO" | tr -d ' \n')"
+
+        TARGET_STUDIO="$STUDIO_DIR/$STUDIO_TARGET_NAME"
+        if [ "$OS" = "darwin" ]; then
+            [ "$studio_magic" = "504b0304" ] || die "$STUDIO_ASSET is not a valid ZIP archive"
+            rm -rf "$STUDIO_EXTRACT_DIR"
+            mkdir -p "$STUDIO_EXTRACT_DIR"
+            if command -v ditto >/dev/null 2>&1; then
+                ditto -x -k "$STAGED_STUDIO" "$STUDIO_EXTRACT_DIR" || die "Failed to extract $STUDIO_ASSET"
+            elif command -v unzip >/dev/null 2>&1; then
+                unzip -q "$STAGED_STUDIO" -d "$STUDIO_EXTRACT_DIR" || die "Failed to extract $STUDIO_ASSET"
+            else
+                die "Neither ditto nor unzip found; cannot extract $STUDIO_ASSET"
+            fi
+            extracted_app="$STUDIO_EXTRACT_DIR/ega-studio.app"
+            extracted_bin="$extracted_app/Contents/MacOS/ega-studio"
+            [ -f "$extracted_bin" ] || die "$STUDIO_ASSET does not contain ega-studio.app"
+            chmod 0755 "$extracted_bin"
+            if command -v xattr >/dev/null 2>&1; then
+                xattr -dr com.apple.quarantine "$extracted_app" 2>/dev/null || true
+            fi
+            backup_app="${TARGET_STUDIO}.old"
+            rm -rf "$backup_app"
+            if [ -e "$TARGET_STUDIO" ]; then
+                mv "$TARGET_STUDIO" "$backup_app" || die "Failed to replace $TARGET_STUDIO (close EGA-Studio and retry)"
+            fi
+            if ! mv "$extracted_app" "$TARGET_STUDIO"; then
+                [ -e "$backup_app" ] && mv "$backup_app" "$TARGET_STUDIO" 2>/dev/null || true
+                die "Failed to install $TARGET_STUDIO"
+            fi
+            rm -rf "$backup_app"
+        else
+            [ "$studio_magic" = "7f454c46" ] || die "$STUDIO_ASSET binary format does not match platform ${OS}/${ARCH}"
+            chmod 0755 "$STAGED_STUDIO"
+            mv -f "$STAGED_STUDIO" "$TARGET_STUDIO" || die "Failed to install $TARGET_STUDIO"
+        fi
+        printf '%s\n' "$TAG" > "$STUDIO_DIR/VERSION"
+        INSTALLED_STUDIO="$TARGET_STUDIO"
+        ok "Installed $TARGET_STUDIO"
+    fi
+fi
+
 PRIMARY_RC=""
 step "Configure PATH"
 if [ "$NO_MODIFY_PATH" = "1" ]; then
@@ -291,7 +376,10 @@ else
 fi
 
 printf "\nInstallation complete!\n"
-printf "  CLI : %s\n" "$TARGET_CLI"
+printf "  CLI    : %s\n" "$TARGET_CLI"
+if [ -n "$INSTALLED_STUDIO" ]; then
+    printf "  Studio : %s\n" "$INSTALLED_STUDIO"
+fi
 if [ -n "$PRIMARY_RC" ]; then
     printf "\nRun the following command to pick up PATH in this terminal (or open a new terminal):\n"
     printf "  source %s\n" "$PRIMARY_RC"

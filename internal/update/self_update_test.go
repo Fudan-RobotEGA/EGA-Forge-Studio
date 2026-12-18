@@ -1,6 +1,8 @@
 package update
 
 import (
+	"archive/zip"
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -31,11 +33,97 @@ func TestSelfUpdateAssetMapping(t *testing.T) {
 			t.Errorf("SelfUpdateCLIAsset(%s, %s) = (%q, %v)，期望 (%q, %v)", tc.goos, tc.goarch, got, ok, tc.want, tc.ok)
 		}
 	}
-	if got, ok := SelfUpdateStudioAsset("windows", "amd64"); !ok || got != "ega-studio-windows-amd64.exe" {
-		t.Fatalf("SelfUpdateStudioAsset(windows, amd64) = (%q, %v)", got, ok)
+	studioCases := []struct {
+		goos, goarch string
+		want         string
+		ok           bool
+	}{
+		{"windows", "amd64", "ega-studio-windows-amd64.exe", true},
+		{"linux", "amd64", "ega-studio-linux-amd64", true},
+		{"darwin", "arm64", "ega-studio-darwin-arm64.zip", true},
+		{"darwin", "amd64", "", false},
+		{"linux", "arm64", "", false},
 	}
-	if _, ok := SelfUpdateStudioAsset("darwin", "arm64"); ok {
-		t.Fatal("darwin/arm64 暂不应返回 Studio 资产")
+	for _, tc := range studioCases {
+		got, ok := SelfUpdateStudioAsset(tc.goos, tc.goarch)
+		if got != tc.want || ok != tc.ok {
+			t.Errorf("SelfUpdateStudioAsset(%s, %s) = (%q, %v)，期望 (%q, %v)", tc.goos, tc.goarch, got, ok, tc.want, tc.ok)
+		}
+	}
+	if got := StudioInstallTarget("/home/user/.ega", "windows"); got != filepath.Join("/home/user/.ega", "studio", "ega-studio.exe") {
+		t.Fatalf("StudioInstallTarget(windows) = %q", got)
+	}
+	if got := StudioInstallTarget("/home/user/.ega", "linux"); got != filepath.Join("/home/user/.ega", "studio", "ega-studio") {
+		t.Fatalf("StudioInstallTarget(linux) = %q", got)
+	}
+	if got := StudioInstallTarget("/home/user/.ega", "darwin"); got != filepath.Join("/home/user/.ega", "studio", "ega-studio.app") {
+		t.Fatalf("StudioInstallTarget(darwin) = %q", got)
+	}
+}
+
+func TestDownloadAndInstallMacOSAppZip(t *testing.T) {
+	macho := append([]byte{0xcf, 0xfa, 0xed, 0xfe}, make([]byte, 128)...)
+	var zipBuf bytes.Buffer
+	zw := zip.NewWriter(&zipBuf)
+	header := &zip.FileHeader{Name: "ega-studio.app/Contents/MacOS/ega-studio", Method: zip.Deflate}
+	header.SetMode(0o755)
+	w, err := zw.CreateHeader(header)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Write(macho); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	zipBytes := zipBuf.Bytes()
+	sumBytes := sha256.Sum256(zipBytes)
+	validHash := hex.EncodeToString(sumBytes[:])
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/download/v0.6.12/ega-studio-darwin-arm64.zip" {
+			_, _ = w.Write(zipBytes)
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer server.Close()
+
+	origDL := selfUpdateDownloadBase
+	origMin := selfUpdateMinAssetSize
+	t.Cleanup(func() {
+		selfUpdateDownloadBase = origDL
+		selfUpdateMinAssetSize = origMin
+	})
+	selfUpdateDownloadBase = server.URL + "/download"
+	selfUpdateMinAssetSize = 32
+
+	home := t.TempDir()
+	target := StudioInstallTarget(home, "darwin")
+	if err := os.MkdirAll(filepath.Join(target, "Contents", "MacOS"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(target, "Contents", "MacOS", "ega-studio"), []byte("old"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := DownloadAndInstallSelfUpdate(SelfUpdateAssetOptions{
+		Tag:          "v0.6.12",
+		AssetName:    "ega-studio-darwin-arm64.zip",
+		ExpectedHash: validHash,
+		TargetPath:   target,
+		CacheDir:     filepath.Join(home, "studio", "cache"),
+		GOOS:         "darwin",
+	}); err != nil {
+		t.Fatalf("安装 macOS .app zip 失败：%v", err)
+	}
+	got, err := os.ReadFile(filepath.Join(target, "Contents", "MacOS", "ega-studio"))
+	if err != nil {
+		t.Fatalf("读取安装后的二进制失败：%v", err)
+	}
+	if !bytes.Equal(got, macho) {
+		t.Fatalf("安装后的二进制内容不匹配")
 	}
 }
 
