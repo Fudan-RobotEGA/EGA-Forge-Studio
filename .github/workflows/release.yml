@@ -363,6 +363,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
@@ -372,7 +373,7 @@ jobs:
             exit 1
           fi
           mkdir -p .temp/macos-publish
-          gh release download "$TAG" -p checksums.txt -D .temp/macos-publish
+          gh release download "$TAG" -R "$REPO" -p checksums.txt -D .temp/macos-publish
           hash="$(sha256sum "$asset" | awk '{print tolower($1)}')"
           {
             awk '$2 != "ega-studio-darwin-arm64.zip"' .temp/macos-publish/checksums.txt
@@ -380,4 +381,4 @@ jobs:
           } | LC_ALL=C sort -k2,2 > .temp/macos-publish/checksums.new
           mv .temp/macos-publish/checksums.new .temp/macos-publish/checksums.txt
           cat .temp/macos-publish/checksums.txt
-          gh release upload "$TAG" "$asset" .temp/macos-publish/checksums.txt --clobber
+          gh release upload "$TAG" "$asset" .temp/macos-publish/checksums.txt -R "$REPO" --clobber
