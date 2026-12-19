@@ -108,7 +108,6 @@ func newFirmwareActionCommand(settings *utils.Options, action string) *cobra.Com
 				configureArgs := []string{
 					"--preset", preset,
 					"-DEGA_CONFIG_TARGET=" + targetCfg.Name,
-					"-DEGA_FIRMWARE_VARIANT=" + targetCfg.ResolvedVariant(),
 					root,
 				}
 				if err := utils.RunProcess("cmake", configureArgs, root); err != nil {

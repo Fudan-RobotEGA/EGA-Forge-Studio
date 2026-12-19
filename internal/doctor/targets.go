@@ -11,18 +11,6 @@ import (
 	"egaforge/studio/internal/config"
 )
 
-// VariantLabel 返回诊断报告中使用的固件用途说明。
-func VariantLabel(t config.TargetManifest) string {
-	switch t.ResolvedVariant() {
-	case config.VariantCompetition:
-		return "竞赛固件"
-	case config.VariantBench:
-		return "Bench 数据采集固件"
-	default:
-		return t.ResolvedVariant()
-	}
-}
-
 type target struct {
 	config.TargetManifest
 	readable, safe bool
@@ -66,7 +54,7 @@ func (r *Report) checkTargets(m *config.Manifest, presets *cmake.Presets) []targ
 			}
 		}
 		if before == len(r.Checks) {
-			r.add("targets", OK, "target.valid", name, file, VariantLabel(t.TargetManifest)+"，构建预设 "+t.Preset, "")
+			r.add("targets", OK, "target.valid", name, file, "构建预设 "+t.Preset, "")
 		}
 		targets = append(targets, t)
 	}
@@ -102,9 +90,6 @@ func (r *Report) preset(p *cmake.Presets, t config.TargetManifest, field, name s
 	}
 	if cfg.Target != "" && cfg.Target != t.Name {
 		issue(Warn, "preset_target", "EGA_CONFIG_TARGET="+cfg.Target+"，清单为 "+t.Name)
-	}
-	if cfg.Variant != "" && cfg.Variant != t.ResolvedVariant() {
-		issue(Warn, "preset_variant", "EGA_FIRMWARE_VARIANT="+cfg.Variant+"，清单为 "+t.ResolvedVariant())
 	}
 	if file := cfg.ToolchainFile; file != "" {
 		switch {

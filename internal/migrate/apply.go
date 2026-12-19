@@ -15,7 +15,6 @@ import (
 // ApplyResult 记录一次迁移执行后的实际变更统计。
 type ApplyResult struct {
 	RemovedCount    int
-	RenamedCount    int
 	SyncedUpdated   int
 	SyncedUnchanged int
 	RewrittenFiles  int
@@ -40,26 +39,7 @@ func Apply(plan *Plan, upstreamRoot string) (*ApplyResult, error) {
 		return result, fmt.Errorf("写入 %s 失败: %w", config.ManifestFileName, err)
 	}
 
-	// 2. 重命名旧版目标配置文件（如 test.yaml -> bench.yaml）
-	for _, pair := range plan.Renames {
-		src, err := safeProjectPath(plan.Root, pair.From)
-		if err != nil {
-			return result, err
-		}
-		dst, err := safeProjectPath(plan.Root, pair.To)
-		if err != nil {
-			return result, err
-		}
-		if _, err := os.Lstat(dst); err == nil {
-			return result, fmt.Errorf("目标文件已存在，无法将 %s 重命名为 %s", pair.From, pair.To)
-		}
-		if err := os.Rename(src, dst); err != nil {
-			return result, fmt.Errorf("重命名 %s → %s 失败: %w", pair.From, pair.To, err)
-		}
-		result.RenamedCount++
-	}
-
-	// 3. 清理旧版框架残留路径（严格限制在工程根目录内）
+	// 2. 清理旧版框架残留路径（严格限制在工程根目录内）
 	for _, rel := range plan.RemovePaths {
 		target, err := safeProjectPath(plan.Root, rel)
 		if err != nil {
@@ -73,8 +53,6 @@ func Apply(plan *Plan, upstreamRoot string) (*ApplyResult, error) {
 		}
 		result.RemovedCount++
 	}
-	// 若 bench/scenarios/ 清理完官方场景后变为空目录，顺手删掉空目录。
-	removeDirIfEmpty(filepath.Join(plan.Root, "bench", "scenarios"))
 
 	// 3. 按新清单的 [sync].managed 从上游目录同步全部新版框架文件
 	managedRules, err := syncrules.Compile(plan.ManagedPaths)
@@ -116,13 +94,6 @@ func safeProjectPath(root, rel string) (string, error) {
 		return "", fmt.Errorf("禁止修改 .git 目录：%s", rel)
 	}
 	return filepath.Join(root, cleaned), nil
-}
-
-func removeDirIfEmpty(dir string) {
-	entries, err := os.ReadDir(dir)
-	if err == nil && len(entries) == 0 {
-		_ = os.Remove(dir)
-	}
 }
 
 func syncFromUpstream(dstRoot, srcRoot string, managed []syncrules.Rule) (updated, unchanged int, err error) {

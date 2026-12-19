@@ -10,7 +10,7 @@ import (
 	"egaforge/studio/internal/config"
 )
 
-func generationFixture(t *testing.T, output, variant string) (string, func(...string) error) {
+func generationFixture(t *testing.T, output string) (string, func(...string) error) {
 	t.Helper()
 	root := t.TempDir()
 	manifest := `manifest_version = 1
@@ -23,7 +23,6 @@ min_cli = "0.1.0"
 [targets]
 default = "demo"
 [targets.demo]
-variant = "` + variant + `"
 config = "demo.yaml"
 generated_dir = "` + output + `"
 preset = "release"
@@ -54,14 +53,13 @@ preset = "other"
 	}
 }
 
-func TestGenerateProtectsProjectFilesAndRejectsBenchFSM(t *testing.T) {
-	for _, tc := range []struct{ dir, variant, problem string }{
-		{"app", "competition", "generated_dir"},
-		{"other", "competition", "settings.conf"},
-		{"bench/generated", "bench", "仅竞赛目标"},
+func TestGenerateProtectsProjectFiles(t *testing.T) {
+	for _, tc := range []struct{ dir, problem string }{
+		{"app", "generated_dir"},
+		{"other", "settings.conf"},
 	} {
 		t.Run(tc.dir, func(t *testing.T) {
-			root, run := generationFixture(t, tc.dir, tc.variant)
+			root, run := generationFixture(t, tc.dir)
 			if err := run("generate"); err == nil || !strings.Contains(err.Error(), tc.problem) {
 				t.Fatalf("生成应失败：%v", err)
 			}
@@ -79,7 +77,7 @@ func TestGenerateProtectsProjectFilesAndRejectsBenchFSM(t *testing.T) {
 }
 
 func TestGenerateCustomIncludesAndWiring(t *testing.T) {
-	root, run := generationFixture(t, "out/alpha", "competition")
+	root, run := generationFixture(t, "out/alpha")
 	if err := run("generate"); err != nil {
 		t.Fatal(err)
 	}

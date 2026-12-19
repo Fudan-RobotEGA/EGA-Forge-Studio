@@ -47,7 +47,7 @@ func TestDiagnoseAllTargetsReadOnly(t *testing.T) {
 		requireDiagnostic(t, d, "config.valid", target, doctor.OK)
 	}
 	requireDiagnostic(t, d, "generated.missing", "alpha", doctor.Warn)
-	requireDiagnostic(t, d, "generated.skipped", "probe", doctor.Skip)
+	requireDiagnostic(t, d, "generated.missing", "probe", doctor.Warn)
 	if _, err := os.Stat(filepath.Join(root, "app")); !os.IsNotExist(err) {
 		t.Fatal("只读检查生成了文件")
 	}

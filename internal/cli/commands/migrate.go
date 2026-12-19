@@ -251,13 +251,7 @@ func printMigratePlan(out io.Writer, plan *migrate.Plan) {
 		if t.DebugPreset != "" {
 			presetInfo += " / " + t.DebugPreset
 		}
-		_, _ = fmt.Fprintf(out, "   - %s (%s)：%s → %s（预设：%s）\n", t.Name, t.Variant, t.Config, t.GeneratedDir, presetInfo)
-	}
-	if len(plan.Renames) > 0 {
-		_, _ = fmt.Fprintln(out, "   重命名旧配置文件：")
-		for _, r := range plan.Renames {
-			_, _ = fmt.Fprintf(out, "   - %s → %s\n", r.From, r.To)
-		}
+		_, _ = fmt.Fprintf(out, "   - %s：%s → %s（预设：%s）\n", t.Name, t.Config, t.GeneratedDir, presetInfo)
 	}
 
 	_, _ = fmt.Fprintln(out, "\n2. 将清理的旧版框架路径")
@@ -352,7 +346,6 @@ func buildMigratedDefaultTarget(root, targetName, cliVersion string) error {
 	configureArgs := []string{
 		"--preset", targetCfg.Preset,
 		"-DEGA_CONFIG_TARGET=" + targetCfg.Name,
-		"-DEGA_FIRMWARE_VARIANT=" + targetCfg.ResolvedVariant(),
 		root,
 	}
 	if err := utils.RunProcess("cmake", configureArgs, root); err != nil {

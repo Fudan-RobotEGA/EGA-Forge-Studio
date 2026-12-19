@@ -25,11 +25,6 @@ const (
 	// ProjectTypeRobot 表示基于 EGA-Forge 创建的具体车辆/业务项目。
 	ProjectTypeRobot = "robot"
 
-	// VariantCompetition 表示比赛固件变体（编译 app/）。
-	VariantCompetition = "competition"
-	// VariantBench 表示 Bench 数据采集固件变体（编译 _bench/ + bench/）。
-	VariantBench = "bench"
-
 	// DefaultUpstream 是 [forge].upstream 省略时使用的官方 EGA-Forge 仓库地址。
 	DefaultUpstream = "https://github.com/Fudan-RobotEGA/EGA-Forge"
 )
@@ -77,7 +72,8 @@ type TargetsManifest struct {
 
 // TargetManifest 描述单个 [targets.<name>] 构建目标配置。
 type TargetManifest struct {
-	Name         string `toml:"-"`
+	Name string `toml:"-"`
+	// Variant 已废弃：固件变体概念已移除，字段只用于识别旧清单并提示删除。
 	Variant      string `toml:"variant"`
 	Config       string `toml:"config"`
 	GeneratedDir string `toml:"generated_dir"`
@@ -529,9 +525,6 @@ func ParseManifest(source []byte, filePath string) (*Manifest, error) {
 		}
 		item.Name = key
 		item.Variant = strings.TrimSpace(item.Variant)
-		if item.Variant == "" {
-			item.Variant = VariantCompetition
-		}
 		item.Config = strings.TrimSpace(item.Config)
 		item.GeneratedDir = strings.TrimSpace(item.GeneratedDir)
 		item.Preset = strings.TrimSpace(item.Preset)
@@ -642,11 +635,6 @@ func ValidateManifest(m *Manifest) error {
 		if !targetPattern.MatchString(name) {
 			return &ConfigError{Message: fmt.Sprintf("%s 的目标名称 %q 非法", source, name)}
 		}
-		switch item.ResolvedVariant() {
-		case VariantCompetition, VariantBench:
-		default:
-			return &ConfigError{Message: fmt.Sprintf("%s 的 [targets.%s].variant=%q 非法，仅支持 %q 或 %q", source, name, item.Variant, VariantCompetition, VariantBench)}
-		}
 		if item.Config == "" {
 			return &ConfigError{Message: fmt.Sprintf("%s 缺少 [targets.%s].config", source, name)}
 		}
@@ -731,12 +719,18 @@ func (m *Manifest) TargetNames() []string {
 	return names
 }
 
-// ResolvedVariant 返回规范化后的固件变体名称，未设置时默认返回 competition。
-func (t TargetManifest) ResolvedVariant() string {
-	if t.Variant == "" {
-		return VariantCompetition
+// DeprecatedVariantTargets 返回仍声明了已废弃 variant 字段的目标名称。
+func (m *Manifest) DeprecatedVariantTargets() []string {
+	if m == nil {
+		return nil
 	}
-	return t.Variant
+	var names []string
+	for _, name := range m.TargetNames() {
+		if strings.TrimSpace(m.Targets.Items[name].Variant) != "" {
+			names = append(names, name)
+		}
+	}
+	return names
 }
 
 type semVer struct {

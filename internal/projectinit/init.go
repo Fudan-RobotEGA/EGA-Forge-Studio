@@ -165,7 +165,7 @@ func LoadProject(root, cliVersion string) (*config.Manifest, error) {
 			return nil, fmt.Errorf("初始化需要 v0.5.0 或更新的模板，当前版本为 %s", m.Forge.Version)
 		}
 	}
-	for _, dir := range []string{"_cmake", "_egadapter", "app"} {
+	for _, dir := range []string{"_egadapter", "app"} {
 		if err := config.CheckProjectPath(root, dir); err != nil {
 			return nil, err
 		}

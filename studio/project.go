@@ -18,7 +18,6 @@ import (
 // TargetInfo 中的路径均相对于工程根目录，前端只需传回目标名。
 type TargetInfo struct {
 	Name         string `json:"name"`
-	Variant      string `json:"variant"`
 	Config       string `json:"config"`
 	GeneratedDir string `json:"generatedDir"`
 	Preset       string `json:"preset"`
@@ -111,7 +110,7 @@ func (a *App) editMapping() string {
 
 func sameMapping(old, next config.TargetManifest) bool {
 	return old.Name == next.Name && old.Config == next.Config &&
-		old.GeneratedDir == next.GeneratedDir && old.ResolvedVariant() == next.ResolvedVariant()
+		old.GeneratedDir == next.GeneratedDir
 }
 
 func (a *App) currentManifest(target string) (*config.Manifest, error) {
@@ -164,7 +163,7 @@ func (a *App) projectInfo() ProjectInfo {
 		for _, name := range m.TargetNames() {
 			t := m.Targets.Items[name]
 			info.Targets = append(info.Targets, TargetInfo{
-				Name: name, Variant: t.ResolvedVariant(), Config: t.Config, GeneratedDir: t.GeneratedDir,
+				Name: name, Config: t.Config, GeneratedDir: t.GeneratedDir,
 				Preset: t.Preset, DebugPreset: t.DebugPreset,
 			})
 		}
@@ -259,7 +258,7 @@ func (a *App) loadProjectLocked(root string, reload bool) (ProjectInfo, error) {
 	var debug *config.Config
 	if reload && a.config != nil {
 		name := a.config.Target
-		if t, ok := m.Targets.Items[name]; ok && t.ResolvedVariant() == config.VariantCompetition {
+		if _, ok := m.Targets.Items[name]; ok {
 			debug = editCfg
 			if name != edit {
 				debug, err = loadTarget(m, name)
@@ -268,7 +267,7 @@ func (a *App) loadProjectLocked(root string, reload bool) (ProjectInfo, error) {
 				}
 			}
 		}
-	} else if (!reload || a.loadError != "") && editCfg != nil && !editCfg.IsBench() {
+	} else if (!reload || a.loadError != "") && editCfg != nil {
 		debug = editCfg
 	}
 	if debug != nil {
@@ -332,9 +331,6 @@ func (a *App) SetDebugTarget(target string) (ProjectInfo, error) {
 }
 
 func validateDebugTarget(cfg *config.Config) error {
-	if cfg.IsBench() {
-		return errors.New("Bench 数据采集目标不支持 Debug 会话")
-	}
 	if problems := config.Validate(cfg); len(problems) > 0 {
 		return fmt.Errorf("调试目标 %s 配置无效：%s", cfg.Target, problems[0].Error())
 	}
@@ -356,7 +352,7 @@ func (a *App) installDebugLocked(cfg *config.Config, keepSession bool) {
 	}
 }
 
-// 即使名称不同，共用同一配置的调试目标也要用自己的变体和输出目录重载。
+// 即使名称不同，共用同一配置的调试目标也要用自己的输出目录重载。
 func (a *App) refreshDebugLocked(m *config.Manifest, target string) error {
 	edited, err := loadTarget(m, target)
 	if err != nil {
@@ -364,7 +360,7 @@ func (a *App) refreshDebugLocked(m *config.Manifest, target string) error {
 	}
 	a.editConfig = edited
 	if a.config == nil {
-		if a.loadError == "" || edited.IsBench() {
+		if a.loadError == "" {
 			return nil
 		}
 		// 默认目标首次加载时校验失败，保存修复后的配置可恢复调试。

@@ -71,7 +71,6 @@ func LoadFromManifest(manifest *Manifest, target string) (*Config, error) {
 		return nil, err
 	}
 	cfg.manifest = manifest
-	cfg.Variant = item.ResolvedVariant()
 	cfg.GeneratedDir = filepath.Join(manifest.Root, filepath.FromSlash(item.GeneratedDir))
 	return cfg, nil
 }

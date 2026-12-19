@@ -25,16 +25,9 @@ min_cli = "0.4.0"
 default = "robot"
 
 [targets.robot]
-variant = "competition"
 config = "config/targets/robot.yaml"
 generated_dir = "app/generated/"
 preset = "arm-release"
-
-[targets.bench]
-variant = "bench"
-config = "config/targets/bench.yaml"
-generated_dir = "bench/generated/"
-preset = "arm-bench"
 `
 	if err := os.WriteFile(filepath.Join(root, config.ManifestFileName), []byte(manifest), 0o644); err != nil {
 		t.Fatal(err)
@@ -45,9 +38,6 @@ preset = "arm-bench"
 	}
 	minimal := "schema_version: 1\ndevices: {}\n"
 	if err := os.WriteFile(filepath.Join(targetsDir, "robot.yaml"), []byte(minimal), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(targetsDir, "bench.yaml"), []byte(minimal), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.MkdirAll(filepath.Join(root, "app"), 0o755); err != nil {
@@ -65,31 +55,28 @@ preset = "arm-bench"
 		return cmd.Execute()
 	}
 
-	// 不传 target 时按 [targets].default（robot）生成与检查。
+	// 尚未生成时，--check 应严格报错。
+	if err := run("generate", "--check"); err == nil {
+		t.Fatal("尚未生成时 --check 应报错")
+	}
+
+	// 不传 target 时按 [targets].default 生成；显式 target 与默认目标等价。
 	if err := run("generate"); err != nil {
 		t.Fatalf("生成默认目标失败: %v", err)
 	}
 	if err := run("generate", "--check"); err != nil {
 		t.Fatalf("检查默认目标失败: %v", err)
 	}
-
-	// bench 尚未生成时，检查 bench 应严格报错。
-	if err := run("generate", "--check", "bench"); err == nil {
-		t.Fatal("bench 尚未生成时 --check bench 应报错")
+	if err := run("generate", "--check", "robot"); err != nil {
+		t.Fatalf("检查显式目标失败: %v", err)
 	}
 
-	// 生成 bench 后检查通过；篡改文件后检查报错。
-	if err := run("generate", "bench"); err != nil {
-		t.Fatalf("生成 bench 失败: %v", err)
-	}
-	if err := run("generate", "--check", "bench"); err != nil {
-		t.Fatalf("生成后 --check bench 失败: %v", err)
-	}
-	canHeader := filepath.Join(root, "bench", "generated", "can_config.hpp")
+	// 篡改生成文件后 --check 报错。
+	canHeader := filepath.Join(root, "app", "generated", "can_config.hpp")
 	if err := os.WriteFile(canHeader, []byte("// drifted\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := run("generate", "--check", "bench"); err == nil {
-		t.Fatal("bench/generated/ 内容漂移时 --check bench 应报错")
+	if err := run("generate", "--check", "robot"); err == nil {
+		t.Fatal("生成目录内容漂移时 --check 应报错")
 	}
 }

@@ -13,14 +13,12 @@ import (
 func TestFirmwarePreset(t *testing.T) {
 	robot := config.TargetManifest{
 		Name:        "hero",
-		Variant:     config.VariantCompetition,
 		Preset:      "arm-release",
 		DebugPreset: "arm-debug",
 	}
-	bench := config.TargetManifest{
-		Name:    "bench",
-		Variant: config.VariantBench,
-		Preset:  "arm-bench",
+	releaseOnly := config.TargetManifest{
+		Name:   "rig",
+		Preset: "arm-release",
 	}
 	cases := []struct {
 		target  config.TargetManifest
@@ -29,7 +27,7 @@ func TestFirmwarePreset(t *testing.T) {
 	}{
 		{robot, "release", "arm-release"},
 		{robot, "debug", "arm-debug"},
-		{bench, "release", "arm-bench"},
+		{releaseOnly, "release", "arm-release"},
 	}
 	for _, c := range cases {
 		got, err := firmwarePreset(c.target, c.profile)
@@ -43,59 +41,20 @@ func TestFirmwarePreset(t *testing.T) {
 	if _, err := firmwarePreset(robot, "fast"); err == nil {
 		t.Fatal("未知配置应报错")
 	}
-	if _, err := firmwarePreset(bench, "debug"); err == nil || !strings.Contains(err.Error(), "debug_preset") {
+	if _, err := firmwarePreset(releaseOnly, "debug"); err == nil || !strings.Contains(err.Error(), "debug_preset") {
 		t.Fatalf("未配置 debug_preset 的目标应报错，实际: %v", err)
-	}
-}
-
-func TestDefaultBenchTarget(t *testing.T) {
-	manifest, err := config.ParseManifest([]byte(`
-manifest_version = 1
-
-[project]
-name = "Demo"
-type = "robot"
-
-[forge]
-version = "0.5.0"
-min_cli = "0.4.0"
-
-[targets]
-default = "hero"
-
-[targets.hero]
-variant = "competition"
-config = "config/targets/hero.yaml"
-generated_dir = "app/generated/"
-preset = "arm-release"
-
-[targets.rig]
-variant = "bench"
-config = "config/targets/rig.yaml"
-generated_dir = "bench/generated/"
-preset = "arm-bench"
-`), "egaproject.toml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err := defaultBenchTarget(manifest)
-	if err != nil {
-		t.Fatalf("defaultBenchTarget 失败: %v", err)
-	}
-	if got != "rig" {
-		t.Fatalf("defaultBenchTarget = %q，期望 rig", got)
 	}
 }
 
 func TestResolveCMakePresetBinaryDir(t *testing.T) {
 	root := t.TempDir()
-	presetsJSON := `{"version":6,"configurePresets":[{"name":"arm-bench"}]}`
+	presetsJSON := `{"version":6,"configurePresets":[{"name":"arm-release"}]}`
 	if err := os.WriteFile(filepath.Join(root, "CMakePresets.json"), []byte(presetsJSON), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	got, err := resolveCMakePresetBinaryDir(root, "arm-bench")
-	if err != nil || got != filepath.Join(root, "build", "arm-bench") {
-		t.Fatalf("缺省 binaryDir 应回退 build/arm-bench，实际: %q, %v", got, err)
+	got, err := resolveCMakePresetBinaryDir(root, "arm-release")
+	if err != nil || got != filepath.Join(root, "build", "arm-release") {
+		t.Fatalf("缺省 binaryDir 应回退 build/arm-release，实际: %q, %v", got, err)
 	}
 	if _, err := resolveCMakePresetBinaryDir(root, "nonexistent"); err == nil || !strings.Contains(err.Error(), "可用预设") {
 		t.Fatalf("未知 preset 应列出可用预设，实际: %v", err)

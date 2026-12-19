@@ -142,14 +142,11 @@ func summarizeFsm(name string, machine *config.FsmMachine, parseErr error) FsmSu
 	return summary
 }
 
-// fsmManifest 在持有 opMu 时校验编辑目标。Markdown 可跨目标复用，引用只属于竞赛目标。
+// fsmManifest 在持有 opMu 时校验编辑目标。Markdown 可跨目标复用。
 func (a *App) fsmManifest(target string) (*config.Manifest, error) {
 	m, err := a.editorManifest(target)
 	if err != nil {
 		return nil, err
-	}
-	if m.Targets.Items[target].ResolvedVariant() != config.VariantCompetition {
-		return nil, errors.New("Bench 目标不支持状态机，请切换到竞赛目标")
 	}
 	if err := config.CheckProjectPath(m.Root, filepath.Join("config", config.FsmDirectory)); err != nil {
 		return nil, err
@@ -264,7 +261,7 @@ func (a *App) FsmAnalyze(name, text string) FsmSummary {
 func (r *FsmResult) otherTargets(m *config.Manifest, cfg *config.Config, name string, markdownChanged bool) {
 	for _, target := range m.TargetNames() {
 		item := m.Targets.Items[target]
-		if target == cfg.Target || item.ResolvedVariant() != config.VariantCompetition {
+		if target == cfg.Target {
 			continue
 		}
 		if sameConfigFile(filepath.Join(m.Root, filepath.FromSlash(item.Config)), cfg.Path) {

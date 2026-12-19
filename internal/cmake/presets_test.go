@@ -18,7 +18,7 @@ func TestLoadAndResolvePresets(t *testing.T) {
       "binaryDir": "${sourceDir}/build/${presetName}",
       "toolchainFile": "${sourceDir}/_cmake/arm.cmake",
       "cacheVariables": {
-        "EGA_FIRMWARE_VARIANT": "competition"
+        "EGA_BUILD_TYPE": "Optimize"
       }
     },
     {
@@ -74,7 +74,7 @@ func TestLoadAndResolvePresets(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Configure(release) 失败: %v", err)
 	}
-	if cfg.Target != "override-target" || cfg.Variant != "competition" {
+	if cfg.Target != "override-target" {
 		t.Fatalf("用户预设覆盖或继承异常: %+v", cfg)
 	}
 	if cfg.BinaryDir != filepath.Join(root, "build", "release") {

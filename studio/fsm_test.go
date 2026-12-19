@@ -41,11 +41,6 @@ preset = "arm"
 config = "configs/b.yaml"
 generated_dir = "app/other"
 preset = "beta"
-[targets.rig]
-variant = "bench"
-config = "configs/rig.yaml"
-generated_dir = "bench/generated"
-preset = "rig"
 `)
 	const base = "schema_version: 1\ndevices: {}\n"
 	hero := base
@@ -54,7 +49,6 @@ preset = "rig"
 	}
 	put("configs/a.yaml", hero)
 	put("configs/b.yaml", base+"fsm: [drive]\n")
-	put("configs/rig.yaml", base)
 	put("config/fsm/drive.md", fsmTemplate("drive"))
 	app := NewApp(false)
 	if _, err := app.openProject(root); err != nil {
@@ -217,22 +211,6 @@ func TestFsmCreateChecksRevisionAndCleanupBeforeWriting(t *testing.T) {
 	}
 	if !strings.Contains(readFsmTestFile(t, root, "configs/a.yaml"), "new_machine") {
 		t.Fatal("未登记到当前目标")
-	}
-}
-
-func TestFsmBenchCannotWrite(t *testing.T) {
-	app, root := fsmProject(t, false)
-	if _, err := app.SetEditTarget("rig"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := app.FsmFiles("rig"); err == nil {
-		t.Fatal("Bench 不应列出状态机")
-	}
-	if _, err := app.FsmCreate("rig", app.editMapping(), "new_machine", "unused", ""); err == nil {
-		t.Fatal("Bench 不应允许创建状态机")
-	}
-	if _, err := os.Stat(config.FsmFilePath(root, "new_machine")); !os.IsNotExist(err) {
-		t.Fatal("拒绝时不应写盘")
 	}
 }
 

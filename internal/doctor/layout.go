@@ -9,21 +9,8 @@ import (
 )
 
 func (r *Report) layout(m *config.Manifest) {
-	dirs := []string{"_cmake", "_egadapter", "_third_party"}
+	dirs := []string{"_egadapter", "_third_party"}
 	files := []string{"CMakeLists.txt", "config/project.schema.yaml"}
-	competition, bench := false, false
-	if m != nil {
-		for _, t := range m.Targets.Items {
-			if t.ResolvedVariant() == config.VariantBench {
-				bench = true
-			} else {
-				competition = true
-			}
-		}
-	}
-	if bench {
-		files = append(files, "_bench/main.cpp")
-	}
 	before := len(r.Checks)
 	for _, dir := range dirs {
 		if !isDir(filepath.Join(r.Root, dir)) {
@@ -38,9 +25,6 @@ func (r *Report) layout(m *config.Manifest) {
 	if len(r.Checks) == before {
 		r.add("layout", OK, "layout.framework", "", "", "框架目录和必要文件完整", "")
 	}
-	if !competition {
-		return
-	}
 	var missing []string
 	for _, file := range config.ScaffoldPaths() {
 		info, err := os.Stat(filepath.Join(r.Root, file))
@@ -51,6 +35,6 @@ func (r *Report) layout(m *config.Manifest) {
 		}
 	}
 	if len(missing) > 0 {
-		r.add("layout", Warn, "layout.scaffold_missing", "", "app/", "待补齐应用文件："+strings.Join(missing, "、"), "确认生成目录安全后，对竞赛目标执行 ega config generate")
+		r.add("layout", Warn, "layout.scaffold_missing", "", "app/", "待补齐应用文件："+strings.Join(missing, "、"), "确认生成目录安全后，执行 ega config generate")
 	}
 }

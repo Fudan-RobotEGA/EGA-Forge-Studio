@@ -106,7 +106,7 @@ func (r *Report) syncRules(s config.SyncManifest) {
 		if entry.Type()&fs.ModeSymlink != 0 {
 			r.add("sync", Error, "sync.unsafe", "", rel, "待同步的文件或文件夹包含符号链接", "排除此路径或改用普通文件")
 		}
-		for _, dir := range []string{"app/", "bench/", "config/targets/", "config/fsm/"} {
+		for _, dir := range []string{"app/", "config/targets/", "config/fsm/"} {
 			if strings.HasPrefix(rel, dir) && !business[dir] {
 				business[dir] = true
 				r.add("sync", Warn, "sync.business", "", dir, "战队同步范围包含项目业务文件，例如 "+rel, "检查 managed 与 exclude，避免覆盖业务代码")

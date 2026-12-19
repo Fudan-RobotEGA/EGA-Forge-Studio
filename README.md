@@ -2,7 +2,7 @@
 
 EGA-Forge 上位机工具集，包含跨平台命令行工具 **EGA-CLI**（`ega`）与 Windows 桌面端 **EGA-Studio**（`ega-studio`）。
 
-- **EGA-CLI（`ega`）**：支持 Windows、Linux 和 macOS，提供项目初始化、配置校验与代码生成、固件构建与烧录、串口调试、变量读写、Bench 采集分析以及框架同步。
+- **EGA-CLI（`ega`）**：支持 Windows、Linux 和 macOS，提供项目初始化、配置校验与代码生成、固件构建与烧录、串口调试、变量读写以及框架同步。
 - **EGA-Studio（`ega-studio`）**：Windows 图形界面，提供串口连接管理、实时日志与曲线监控、变量读写、可视化配置与状态机编辑，以及一键工程诊断。
 
 ## 搭配使用的仓库
@@ -16,7 +16,7 @@ EGA-Forge 上位机工具集，包含跨平台命令行工具 **EGA-CLI**（`ega
 3. **机器人业务工程仓库（你的实际开发仓库）**  
    基于 `EGA-Forge` 创建的具体车辆工程，根目录包含项目清单 `egaproject.toml`。日常的配置编辑、代码生成、固件编译烧录与在线调试都在业务工程目录中完成。
 4. **AI Agent Skills 仓库（`Fudan-RobotEGA/ega-forge-skills`）**
-   提供 EGA 工具使用、工程诊断、旧版迁移和 Bench 实验分析等工作流程。按需安装到工程中，由支持项目级 Skills 的 AI Agent 加载。
+   提供 EGA 工具使用、工程诊断与旧版迁移等工作流程。按需安装到工程中，由支持项目级 Skills 的 AI Agent 加载。
 
 ## 安装与更新
 
@@ -142,7 +142,7 @@ ega config generate --check       # 仅检查生成代码与配置是否一致
 ```bash
 ega firmware build                # 构建默认固件目标
 ega firmware flash                # 烧录默认固件目标
-ega firmware build bench          # 构建指定目标（例如 bench）
+ega firmware build robot          # 构建指定目标（例如 robot）
 ```
 
 **串口调试与变量读写**
@@ -153,15 +153,6 @@ ega debug monitor                 # 监视串口 Debug 协议帧（Ctrl+C 退出
 ega var list                      # 查看当前目标声明的变量表
 ega var read <id>                 # 读取指定变量
 ega var write <id> <type> <value> # 写入指定变量
-```
-
-**Bench 采集与分析**
-
-```bash
-ega bench hello                   # 与固件握手并查看采样能力
-ega bench capture                 # 执行一次数据采集
-ega bench inspect <目录或运行名>   # 查看采集统计与开头样本
-ega bench analyze <目录或运行名>   # 计算指标并生成分析报告
 ```
 
 **同步底层框架更新**

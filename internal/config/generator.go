@@ -80,7 +80,7 @@ func generate(config *Config, scaffold bool, allowed map[string]bool) (GenerateR
 		paths = append(paths, file.Path)
 	}
 	scaffolded := make([]string, 0, 4)
-	if scaffold && !config.IsBench() {
+	if scaffold {
 		created, err := scaffoldProject(config)
 		if err != nil {
 			return GenerateResult{}, err
@@ -128,10 +128,8 @@ func removeStaleGenerated(config *Config, expected []GeneratedFile, allowed map[
 func StaleGeneratedFiles(cfg *Config) ([]string, error) {
 	expected := OutputFiles(cfg)
 	// 新建或修复 Markdown 时，磁盘上尚无有效图。按编辑后的引用补齐预期头文件。
-	if !cfg.IsBench() {
-		for _, name := range cfg.FsmNames() {
-			expected = append(expected, GeneratedFile{Path: filepath.Join(GeneratedDir(cfg), fsmHeaderName(name))})
-		}
+	for _, name := range cfg.FsmNames() {
+		expected = append(expected, GeneratedFile{Path: filepath.Join(GeneratedDir(cfg), fsmHeaderName(name))})
 	}
 	return staleGeneratedFiles(cfg, expected)
 }

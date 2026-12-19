@@ -24,8 +24,6 @@ version = "0.5.0"
 min_cli = "0.4.0"
 [sync]
 managed = [
-    "_bench/",
-    "_cmake/",
     "_egadapter/",
     "_third_party/",
     "CMakeLists.txt",
@@ -35,7 +33,6 @@ managed = [
 [targets]
 default = "robot"
 [targets.robot]
-variant = "competition"
 config = "config/targets/robot.yaml"
 generated_dir = "app/generated/"
 preset = "arm-release"
@@ -44,9 +41,7 @@ debug_preset = "arm-debug"
 	writeTestFile(t, upstream, "CMakeLists.txt", "# new 0.5.0\n")
 	writeTestFile(t, upstream, "CMakePresets.json", `{"version":6,"configurePresets":[{"name":"arm-release"},{"name":"arm-debug"}],"buildPresets":[{"name":"arm-release","configurePreset":"arm-release"},{"name":"arm-debug","configurePreset":"arm-debug"}]}`)
 	writeTestFile(t, upstream, "_egadapter/bsp/dwt.hpp", "#pragma once\n")
-	writeTestFile(t, upstream, "_cmake/arm.cmake", "# cmake\n")
 	writeTestFile(t, upstream, "_third_party/hal.c", "// hal\n")
-	writeTestFile(t, upstream, "_bench/main.cpp", "int main(){return 0;}\n")
 	writeTestFile(t, upstream, "config/project.schema.yaml", "schema: 1\n")
 
 	gitIn(t, upstream, "init", "--quiet")
@@ -63,7 +58,6 @@ func newMigrateCLILegacyRepo(t *testing.T) string {
 	writeTestFile(t, project, "VERSION", "0.4.2\n")
 	writeTestFile(t, project, "CMakeLists.txt", "# old 0.4.2\n")
 	writeTestFile(t, project, "_ega/bsp/dwt.hpp", "#pragma once\n")
-	writeTestFile(t, project, "_cmake/arm.cmake", "# old\n")
 	writeTestFile(t, project, "_third_party/hal.c", "// old\n")
 	writeTestFile(t, project, "config/schema/project.schema.yaml", "old: 1\n")
 	writeTestFile(t, project, "config/targets/robot.yaml", "schema_version: 1\ndevices: {}\n")

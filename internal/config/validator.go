@@ -127,7 +127,7 @@ func Validate(config *Config) []Error {
 
 	knownTopLevel := map[string]struct{}{
 		"schema_version": {}, "host": {}, "safety": {}, "devices": {},
-		"debug": {}, "variables": {}, "daq": {}, "overrides": {}, "fsm": {},
+		"debug": {}, "variables": {}, "overrides": {}, "fsm": {},
 	}
 	for _, key := range values.Keys() {
 		if _, ok := knownTopLevel[key]; !ok {
@@ -338,34 +338,6 @@ func Validate(config *Config) []Error {
 		}
 	}
 
-	daq := object(mustGet(values, "daq"))
-	if values.Has("daq") && daq == nil {
-		add(&errors, "daq", "必须是对象")
-	}
-	if daq != nil {
-		checkFields(&errors, daq, "daq", "port", "block_bytes", "default_rate_hz", "max_rate_hz")
-		port, _ := asString(mustGet(daq, "port"))
-		if _, isUart := UartPorts[port]; !isUart && port != "usb" {
-			add(&errors, "daq.port", "必须是 usb 或 UART 端口")
-		} else if port != "" && port == config.DebugPort() {
-			add(&errors, "daq.port", "不能与 debug.port 使用同一端口")
-		}
-		blockBytes, ok := asInt(mustGet(daq, "block_bytes"))
-		if !ok || blockBytes < 32 || blockBytes > 236 {
-			add(&errors, "daq.block_bytes", "必须是 32 到 236 之间的整数")
-		}
-		maxRate, maxOK := asInt(mustGet(daq, "max_rate_hz"))
-		if !maxOK || maxRate < 1 || maxRate > 4000 {
-			add(&errors, "daq.max_rate_hz", "必须是 1 到 4000 之间的整数")
-		}
-		defaultRate, defaultOK := asInt(mustGet(daq, "default_rate_hz"))
-		if !defaultOK || defaultRate < 1 {
-			add(&errors, "daq.default_rate_hz", "必须是正整数")
-		} else if maxOK && maxRate >= 1 && defaultRate > maxRate {
-			add(&errors, "daq.default_rate_hz", "不能大于 max_rate_hz")
-		}
-	}
-
 	overrides := object(mustGet(values, "overrides"))
 	if values.Has("overrides") && overrides == nil {
 		add(&errors, "overrides", "必须是对象")
@@ -406,10 +378,6 @@ func checkFsm(errors *[]Error, config *Config) {
 	items := sequence(mustGet(config.Values, "fsm"))
 	if items == nil {
 		add(errors, "fsm", "必须是列表")
-		return
-	}
-	if config.IsBench() && len(items) > 0 {
-		add(errors, "fsm", "仅竞赛目标可引用状态机")
 		return
 	}
 	seen := map[string]bool{}

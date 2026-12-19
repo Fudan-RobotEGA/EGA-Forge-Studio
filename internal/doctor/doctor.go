@@ -84,7 +84,7 @@ func discover(o Options) (string, error) {
 		if _, err := os.Lstat(config.ManifestPath(dir)); !os.IsNotExist(err) {
 			return dir, nil
 		}
-		if isDir(filepath.Join(dir, "_egadapter")) && isDir(filepath.Join(dir, "_cmake")) && isFile(filepath.Join(dir, "CMakeLists.txt")) {
+		if isDir(filepath.Join(dir, "_egadapter")) && isFile(filepath.Join(dir, "CMakeLists.txt")) {
 			return dir, nil
 		}
 		if migrate.IsLegacyProject(dir) {
@@ -150,6 +150,11 @@ func Inspect(o Options) *Report {
 		r.Name, r.Type, r.Version = m.Project.Name, m.Project.Type, m.Forge.Version
 		r.ManifestVersion, r.MinCLI, r.Default, r.Targets = m.ManifestVersion, m.Forge.MinCLI, m.Targets.Default, m.TargetNames()
 		r.add("manifest", OK, "manifest.valid", "", config.ManifestFileName, fmt.Sprintf("默认目标 %s，声明目标：%s", r.Default, strings.Join(r.Targets, "、")), "")
+		if deprecated := m.DeprecatedVariantTargets(); len(deprecated) > 0 {
+			r.add("manifest", Warn, "manifest.variant_deprecated", "", "targets.variant",
+				"目标 "+strings.Join(deprecated, "、")+" 仍声明已废弃的 variant 字段",
+				"从 egaproject.toml 删除 [targets.*].variant；固件变体概念已移除，该字段不再生效")
+		}
 		if o.CLIVersion == "" {
 			r.add("manifest", Skip, "manifest.cli_unknown", "", "forge.min_cli", "未获取到 CLI 版本，工程要求 >= "+r.MinCLI, "检查 PATH 中的 ega")
 		} else if err := m.CheckMinCLIVersion(o.CLIVersion); err != nil {

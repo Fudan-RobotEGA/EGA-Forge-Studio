@@ -18,7 +18,6 @@ import (
 // PlannedTarget 描述迁移后写入 egaproject.toml 的单个构建目标。
 type PlannedTarget struct {
 	Name         string
-	Variant      string
 	Config       string
 	GeneratedDir string
 	Preset       string
@@ -33,12 +32,6 @@ type IncludeRewrite struct {
 	After  string
 }
 
-// RenamePair 描述迁移时需要重命名的工程内文件。
-type RenamePair struct {
-	From string
-	To   string
-}
-
 // Plan 描述一次完整的旧工程迁移计划（只读计算，可用于 --dry-run 预览与实际执行）。
 type Plan struct {
 	Root            string
@@ -49,7 +42,6 @@ type Plan struct {
 	Targets         []PlannedTarget
 	ManagedPaths    []string
 	RemovePaths     []string
-	Renames         []RenamePair
 	IncludeRewrites []IncludeRewrite
 	ManifestContent string
 }
@@ -58,8 +50,6 @@ var (
 	// 严格锚定行首 #include 预处理指令，绝不误伤变量名、注释或命名空间。
 	legacyIncludePattern = regexp.MustCompile(`(?m)^([ \t]*#[ \t]*include[ \t]*["<](?:\.\./)*)_ega/([^">\r\n]+[">])`)
 	defaultManagedPaths  = []string{
-		"_bench/",
-		"_cmake/",
 		"_egadapter/",
 		"_third_party/",
 		"CMakeLists.txt",
@@ -69,7 +59,7 @@ var (
 )
 
 // BuildPlan 扫描旧工程并结合上游目标版本目录生成迁移计划。
-// upstreamRoot 可为空（仅离线估算）；提供时将读取上游的 egaproject.toml 同步规则与标准 bench 场景列表。
+// upstreamRoot 可为空（仅离线估算）；提供时将读取上游的 egaproject.toml 同步规则。
 func BuildPlan(root, targetVersion, upstreamRoot string) (*Plan, error) {
 	absRoot, err := filepath.Abs(root)
 	if err != nil {
@@ -82,7 +72,7 @@ func BuildPlan(root, targetVersion, upstreamRoot string) (*Plan, error) {
 		return nil, fmt.Errorf("目录 %s 不是可识别的旧版 EGA-Forge 工程（需包含 _ega/、CMakeLists.txt 与 config/targets/）", absRoot)
 	}
 
-	targets, defaultTarget, renames, err := discoverLegacyTargets(absRoot)
+	targets, defaultTarget, err := discoverLegacyTargets(absRoot)
 	if err != nil {
 		return nil, err
 	}
@@ -114,7 +104,7 @@ func BuildPlan(root, targetVersion, upstreamRoot string) (*Plan, error) {
 		projectName = "EGA-Robot"
 	}
 
-	removePaths := collectLegacyRemovals(absRoot, upstreamRoot)
+	removePaths := collectLegacyRemovals(absRoot)
 	rewrites, err := scanLegacyIncludes(absRoot)
 	if err != nil {
 		return nil, err
@@ -129,36 +119,20 @@ func BuildPlan(root, targetVersion, upstreamRoot string) (*Plan, error) {
 		Targets:         targets,
 		ManagedPaths:    managed,
 		RemovePaths:     removePaths,
-		Renames:         renames,
 		IncludeRewrites: rewrites,
 	}
 	plan.ManifestContent = renderManifest(plan, minCLI, mcu)
 	return plan, nil
 }
 
-func discoverLegacyTargets(root string) ([]PlannedTarget, string, []RenamePair, error) {
+func discoverLegacyTargets(root string) ([]PlannedTarget, string, error) {
 	targetsDir := filepath.Join(root, "config", "targets")
 	entries, err := os.ReadDir(targetsDir)
 	if err != nil {
-		return nil, "", nil, fmt.Errorf("读取 %s 失败: %w", targetsDir, err)
-	}
-	hasBenchFile := false
-	for _, entry := range entries {
-		if entry.IsDir() {
-			continue
-		}
-		ext := strings.ToLower(path.Ext(entry.Name()))
-		if ext != ".yaml" && ext != ".yml" {
-			continue
-		}
-		if strings.EqualFold(strings.TrimSuffix(entry.Name(), path.Ext(entry.Name())), "bench") {
-			hasBenchFile = true
-			break
-		}
+		return nil, "", fmt.Errorf("读取 %s 失败: %w", targetsDir, err)
 	}
 
 	var targets []PlannedTarget
-	var renames []RenamePair
 	for _, entry := range entries {
 		if entry.IsDir() {
 			continue
@@ -172,34 +146,21 @@ func discoverLegacyTargets(root string) ([]PlannedTarget, string, []RenamePair, 
 		if name == "" {
 			continue
 		}
-		configRel := path.Join("config/targets", entry.Name())
-		// 旧版工程（0.3.x / 0.4.x）的 Bench 目标名为 test.yaml，
-		// 若无同名 bench.yaml，迁移时统一重命名为 bench.yaml 以对齐新版 arm-bench 预设。
-		if strings.EqualFold(name, "test") && !hasBenchFile {
-			newRel := path.Join("config/targets", "bench"+origExt)
-			renames = append(renames, RenamePair{From: configRel, To: newRel})
-			name = "bench"
-			configRel = newRel
-			hasBenchFile = true
+		// Bench 采集固件已移除：旧工程里的 bench.yaml / test.yaml 不再迁移成构建目标，
+		// 留在原处由 ega doctor 的 target.undeclared 提示清理。
+		if strings.EqualFold(name, "bench") || strings.EqualFold(name, "test") {
+			continue
 		}
-		t := PlannedTarget{
+		targets = append(targets, PlannedTarget{
 			Name:         name,
-			Variant:      config.VariantCompetition,
-			Config:       configRel,
+			Config:       path.Join("config/targets", entry.Name()),
 			GeneratedDir: "app/generated/",
 			Preset:       "arm-release",
 			DebugPreset:  "arm-debug",
-		}
-		if strings.EqualFold(name, "bench") || strings.EqualFold(name, "test") {
-			t.Variant = config.VariantBench
-			t.GeneratedDir = "bench/generated/"
-			t.Preset = "arm-bench"
-			t.DebugPreset = ""
-		}
-		targets = append(targets, t)
+		})
 	}
 	if len(targets) == 0 {
-		return nil, "", nil, fmt.Errorf("config/targets/ 下未找到任何 YAML 目标配置文件")
+		return nil, "", fmt.Errorf("config/targets/ 下未找到可迁移的 YAML 目标配置文件")
 	}
 	sort.Slice(targets, func(i, j int) bool { return targets[i].Name < targets[j].Name })
 
@@ -210,18 +171,10 @@ func discoverLegacyTargets(root string) ([]PlannedTarget, string, []RenamePair, 
 			break
 		}
 	}
-	if defaultTarget != "robot" {
-		for _, t := range targets {
-			if t.Variant == config.VariantCompetition {
-				defaultTarget = t.Name
-				break
-			}
-		}
-	}
-	return targets, defaultTarget, renames, nil
+	return targets, defaultTarget, nil
 }
 
-func collectLegacyRemovals(root, upstreamRoot string) []string {
+func collectLegacyRemovals(root string) []string {
 	var removals []string
 	addIfExists := func(rel string) {
 		if _, err := os.Lstat(filepath.Join(root, filepath.FromSlash(rel))); err == nil {
@@ -251,27 +204,13 @@ func collectLegacyRemovals(root, upstreamRoot string) []string {
 		}
 	}
 
-	// bench/scenarios/：仅清理上游 _bench/scenarios/ 已接管的官方标准场景，保留用户自定义场景。
-	if upstreamRoot != "" {
-		upScenariosDir := filepath.Join(upstreamRoot, "_bench", "scenarios")
-		if upEntries, err := os.ReadDir(upScenariosDir); err == nil {
-			for _, e := range upEntries {
-				if e.IsDir() {
-					continue
-				}
-				rel := path.Join("bench/scenarios", e.Name())
-				addIfExists(rel)
-			}
-		}
-	}
-
 	sort.Strings(removals)
 	return removals
 }
 
 func scanLegacyIncludes(root string) ([]IncludeRewrite, error) {
 	var rewrites []IncludeRewrite
-	for _, sub := range []string{"app", "bench"} {
+	for _, sub := range []string{"app"} {
 		base := filepath.Join(root, sub)
 		if !isDir(base) {
 			continue
@@ -354,7 +293,6 @@ func renderManifest(p *Plan, minCLI, mcu string) string {
 	fmt.Fprintf(&b, "default = %s\n", strconv.Quote(p.DefaultTarget))
 	for _, t := range p.Targets {
 		fmt.Fprintf(&b, "\n[targets.%s]\n", formatTOMLKey(t.Name))
-		fmt.Fprintf(&b, "variant = %s\n", strconv.Quote(t.Variant))
 		fmt.Fprintf(&b, "config = %s\n", strconv.Quote(t.Config))
 		fmt.Fprintf(&b, "generated_dir = %s\n", strconv.Quote(t.GeneratedDir))
 		fmt.Fprintf(&b, "preset = %s\n", strconv.Quote(t.Preset))

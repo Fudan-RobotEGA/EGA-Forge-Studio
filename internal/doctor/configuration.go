@@ -37,12 +37,8 @@ func (r *Report) configuration(m *config.Manifest, t target) {
 	} else {
 		r.generated(cfg, t.GeneratedDir, generate)
 	}
-	if !cfg.IsBench() {
-		r.checkRobotSafetyInterface(t.Name)
-	}
-	if cfg.IsBench() {
-		r.add("code", Skip, "fsm.skipped", t.Name, "", "Bench 数据采集固件不使用状态机", "")
-	} else if len(cfg.FsmNames()) > 0 {
+	r.checkRobotSafetyInterface(t.Name)
+	if len(cfg.FsmNames()) > 0 {
 		before := len(r.Checks)
 		for _, problem := range config.CheckFsmSourceWiring(cfg) {
 			r.add("code", Error, "fsm.wiring_missing", t.Name, problem.Path, problem.Message, "按提示补齐状态机的头文件引用、成员声明或更新调用")
@@ -90,12 +86,7 @@ func (r *Report) checkRobotSafetyInterface(targetName string) {
 }
 
 func (r *Report) generated(cfg *config.Config, dir, hint string) {
-	// Bench 按需生成；目录不存在或为空时跳过，已有产物仍逐项检查。
-	entries, err := os.ReadDir(config.GeneratedDir(cfg))
-	if cfg.IsBench() && (os.IsNotExist(err) || err == nil && len(entries) == 0) {
-		r.add("code", Skip, "generated.skipped", cfg.Target, dir, "Bench 按需生成，暂无生成文件", "")
-		return
-	}
+	_, err := os.ReadDir(config.GeneratedDir(cfg))
 	if os.IsNotExist(err) {
 		r.add("code", Warn, "generated.missing", cfg.Target, dir, "尚未生成此目标的文件", hint)
 		return

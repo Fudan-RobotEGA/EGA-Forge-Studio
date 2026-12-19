@@ -28,9 +28,9 @@ func NewSkillCommand(settings *utils.Options) *cobra.Command {
 		Use: "skill", Short: "管理 Forge 工程中的 AI Agent Skills", Args: cobra.NoArgs,
 		Example: strings.Join([]string{
 			"  ega skill --all",
-			"  ega skill install ega-guide ega-bench",
+			"  ega skill install ega-guide",
 			"  ega skill update --check",
-			"  ega skill remove ega-bench --dry-run",
+			"  ega skill remove ega-guide --dry-run",
 		}, "\n"),
 	}
 	bindSkillCommand(cmd, "list", settings)

@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"egaforge/studio/internal/cli/utils"
-	"egaforge/studio/internal/daq"
 )
 
 const testVersion = "0.1.2-dev"
@@ -15,9 +14,9 @@ func TestRootCommandRegistration(t *testing.T) {
 	root := newRootCommand(&utils.Options{}, testVersion)
 	for _, path := range [][]string{
 		{"version"}, {"studio"}, {"update"}, {"init"}, {"sync"}, {"migrate"}, {"config"}, {"config", "generate"}, {"device"},
-		{"debug"}, {"var"}, {"bench"}, {"firmware"}, {"doctor"},
+		{"debug"}, {"var"}, {"firmware"}, {"doctor"},
 		{"device", "ports"}, {"debug", "monitor"}, {"debug", "send"}, {"debug", "record"},
-		{"bench", "run"}, {"bench", "report"}, {"firmware", "deploy"},
+		{"firmware", "deploy"},
 	} {
 		command, remaining, err := root.Find(path)
 		if err != nil || len(remaining) != 0 || command.Name() != path[len(path)-1] {
@@ -56,13 +55,11 @@ func TestSyncAndUpdateCommandHelp(t *testing.T) {
 }
 
 func TestRootGlobalOptionsAndVersion(t *testing.T) {
-	previousTool := daq.ToolVersion
-	t.Cleanup(func() { daq.ToolVersion = previousTool })
 	version := "0.0.0-layout-test"
 	settings := &utils.Options{}
 	root := newRootCommand(settings, version)
-	if daq.ToolVersion != version {
-		t.Fatalf("Bench 元数据版本 = %q，期望 %q", daq.ToolVersion, version)
+	if settings.CLIVersion != version {
+		t.Fatalf("CLI 版本 = %q，期望 %q", settings.CLIVersion, version)
 	}
 	project := t.TempDir()
 	if err := root.ParseFlags([]string{"--root", project, "--target", "test", "--format", "json", "--no-update-check"}); err != nil {

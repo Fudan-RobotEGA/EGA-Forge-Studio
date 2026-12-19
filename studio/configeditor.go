@@ -105,7 +105,7 @@ func previewEdits(m *config.Manifest, doc *config.Document, edits []config.Edit)
 	}
 	preview.Problems = config.Validate(cfg)
 	oldNames, newNames := before.FsmNames(), cfg.FsmNames()
-	changed := !cfg.IsBench() && !slices.Equal(oldNames, newNames)
+	changed := !slices.Equal(oldNames, newNames)
 	if changed {
 		preview.Problems = append(preview.Problems, checkRemovedFsm(m, oldNames, newNames)...)
 	}

@@ -64,14 +64,12 @@ func checkGeneration(m *config.Manifest, cfg *config.Config, confirmation string
 	plan := &generationPlan{cleanup: stale}
 	if err := config.CheckGeneratedIncludes(m.Root, item); err != nil {
 		warnings = append(warnings, fmt.Sprintf("请核对自定义生成目录 %s 与源码引用：%v", dir, err))
-		if !cfg.IsBench() {
-			plan.skipScaffold = true
-			plan.wiringErr = fmt.Errorf("请核对 %s 及其他源码的生成目录：%w", config.FsmRobotHeader, err)
-			if err := config.CheckScaffoldIncludes(cfg.Root); err != nil {
-				warnings = append(warnings, "目录存在冲突，暂不补齐脚手架。"+err.Error())
-			}
+		plan.skipScaffold = true
+		plan.wiringErr = fmt.Errorf("请核对 %s 及其他源码的生成目录：%w", config.FsmRobotHeader, err)
+		if err := config.CheckScaffoldIncludes(cfg.Root); err != nil {
+			warnings = append(warnings, "目录存在冲突，暂不补齐脚手架。"+err.Error())
 		}
-	} else if !cfg.IsBench() && len(cfg.FsmNames()) > 0 {
+	} else if len(cfg.FsmNames()) > 0 {
 		plan.patches, plan.wiringErr = planFsmWiring(cfg)
 		for _, patch := range plan.patches {
 			risks = append(risks, patch.preview())
@@ -79,7 +77,7 @@ func checkGeneration(m *config.Manifest, cfg *config.Config, confirmation string
 	}
 	if len(risks) > 0 {
 		// 工程、目标或清理范围变化时，旧确认不能授权新的删除操作。
-		scope := []string{m.Root, cfg.Target, item.Config, item.ResolvedVariant(), dir}
+		scope := []string{m.Root, cfg.Target, item.Config, dir}
 		scope = append(scope, shared...)
 		scope = append(scope, stale...)
 		for _, patch := range plan.patches {

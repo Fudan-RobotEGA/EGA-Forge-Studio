@@ -37,7 +37,6 @@ func newLegacyProjectFixture(t *testing.T) string {
 	putFile(t, root, "config/schema/project.schema.yaml", "old: true\n")
 	putFile(t, root, "config/targets/robot.yaml", "schema_version: 1\ndevices: {}\n")
 	putFile(t, root, "config/targets/test.yaml", "schema_version: 1\ndevices: {}\n")
-	putFile(t, root, "bench/scenarios/dji-01.yaml", "official: true\n")
 	putFile(t, root, "bench/scenarios/my_custom.yaml", "custom: true\n")
 	putFile(t, root, "app/user.cpp", strings.Join([]string{
 		`#include "_ega/bsp/dwt.hpp"`,
@@ -62,8 +61,6 @@ version = "0.5.0"
 min_cli = "0.4.0"
 [sync]
 managed = [
-    "_bench/",
-    "_cmake/",
     "_egadapter/",
     "_third_party/",
     "CMakeLists.txt",
@@ -73,36 +70,25 @@ managed = [
 [targets]
 default = "robot"
 [targets.robot]
-variant = "competition"
 config = "config/targets/robot.yaml"
 generated_dir = "app/generated/"
 preset = "arm-release"
 debug_preset = "arm-debug"
-[targets.bench]
-variant = "bench"
-config = "config/targets/bench.yaml"
-generated_dir = "bench/generated/"
-preset = "arm-bench"
 `)
 	putFile(t, up, "CMakeLists.txt", "# new cmake 0.5.0\n")
 	putFile(t, up, "CMakePresets.json", `{
   "version": 6,
   "configurePresets": [
     {"name": "arm-release"},
-    {"name": "arm-debug"},
-    {"name": "arm-bench"}
+    {"name": "arm-debug"}
   ],
   "buildPresets": [
     {"name": "arm-release", "configurePreset": "arm-release"},
-    {"name": "arm-debug", "configurePreset": "arm-debug"},
-    {"name": "arm-bench", "configurePreset": "arm-bench"}
+    {"name": "arm-debug", "configurePreset": "arm-debug"}
   ]
 }`)
 	putFile(t, up, "_egadapter/bsp/dwt.hpp", "#pragma once // 0.5.0\n")
-	putFile(t, up, "_cmake/arm.cmake", "# new cmake\n")
 	putFile(t, up, "_third_party/hal.c", "// new hal\n")
-	putFile(t, up, "_bench/main.cpp", "int main() { return 0; }\n")
-	putFile(t, up, "_bench/scenarios/dji-01.yaml", "official: 0.5.0\n")
 	putFile(t, up, "config/project.schema.yaml", "schema: 0.5.0\n")
 	return up
 }
@@ -141,7 +127,7 @@ func TestBuildPlanAndApplyMigratesCleanly(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BuildPlan 失败: %v", err)
 	}
-	if plan.DefaultTarget != "robot" || len(plan.Targets) != 2 {
+	if plan.DefaultTarget != "robot" || len(plan.Targets) != 1 {
 		t.Fatalf("目标推断异常: default=%q targets=%+v", plan.DefaultTarget, plan.Targets)
 	}
 	if len(plan.IncludeRewrites) != 2 {
@@ -179,13 +165,13 @@ func TestBuildPlanAndApplyMigratesCleanly(t *testing.T) {
 		}
 	}
 
-	// 验证旧残留已清理、自定义场景保留、新框架文件就位
-	for _, gone := range []string{"_ega", "_tools", "ega.cmd", "AGENT.md", "VERSION", "config/schema", "bench/scenarios/dji-01.yaml", "config/targets/test.yaml"} {
+	// 验证旧残留已清理、Bench 相关文件原样保留、新框架文件就位
+	for _, gone := range []string{"_ega", "_tools", "ega.cmd", "AGENT.md", "VERSION", "config/schema"} {
 		if _, err := os.Lstat(filepath.Join(legacy, filepath.FromSlash(gone))); !os.IsNotExist(err) {
-			t.Errorf("旧路径 %s 应已被清理或重命名", gone)
+			t.Errorf("旧路径 %s 应已被清理", gone)
 		}
 	}
-	for _, kept := range []string{"egaproject.toml", "_egadapter/bsp/dwt.hpp", "_bench/scenarios/dji-01.yaml", "bench/scenarios/my_custom.yaml", "config/project.schema.yaml", "config/targets/bench.yaml"} {
+	for _, kept := range []string{"egaproject.toml", "_egadapter/bsp/dwt.hpp", "bench/scenarios/my_custom.yaml", "config/project.schema.yaml", "config/targets/test.yaml"} {
 		if _, err := os.Stat(filepath.Join(legacy, filepath.FromSlash(kept))); err != nil {
 			t.Errorf("迁移后缺少 %s: %v", kept, err)
 		}

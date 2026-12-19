@@ -90,7 +90,6 @@ func newRootCommand(settings *utils.Options, version string) *cobra.Command {
 		commands.NewDeviceCommand(settings),
 		commands.NewDebugCommand(settings),
 		commands.NewVarCommand(settings),
-		commands.NewBenchCommand(settings, version),
 		commands.NewFirmwareCommand(settings),
 		commands.NewDoctorCommand(settings),
 		commands.NewBackgroundUpdateCheckCommand(),

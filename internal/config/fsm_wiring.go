@@ -80,7 +80,7 @@ func CheckFsmSourceWiring(cfg *Config) []Error { return checkWiring(cfg, false) 
 func CheckFsmWiring(cfg *Config) []Error { return checkWiring(cfg, true) }
 
 func checkWiring(cfg *Config, complete bool) []Error {
-	if cfg.IsBench() || len(cfg.FsmNames()) == 0 {
+	if len(cfg.FsmNames()) == 0 {
 		return nil
 	}
 	var problems []Error

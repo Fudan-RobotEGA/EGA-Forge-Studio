@@ -54,7 +54,7 @@ func CheckConfigFile(root, file string) error {
 
 func outputTarget(cfg *Config) (TargetManifest, error) {
 	dir, err := filepath.Rel(cfg.Root, GeneratedDir(cfg))
-	return TargetManifest{GeneratedDir: filepath.ToSlash(dir), Variant: cfg.ResolvedVariant()}, err
+	return TargetManifest{GeneratedDir: filepath.ToSlash(dir)}, err
 }
 
 // CheckTargetIncludes 检查应用源码是否仍引用其他生成目录。
@@ -90,7 +90,7 @@ func CheckGeneratedDir(m *Manifest, t TargetManifest) error {
 	}
 	lower := strings.ToLower(dir)
 	switch lower {
-	case "app", "bench", "config", "config/targets", "config/fsm", "_bench", "_cmake", "_egadapter", "_third_party", "app/pipeline", "app/tasks", "app/fsm":
+	case "app", "config", "config/targets", "config/fsm", "_egadapter", "_third_party", "app/pipeline", "app/tasks", "app/fsm":
 		return fmt.Errorf("生成目录指向源码或配置目录")
 	}
 	for _, name := range m.TargetNames() {
@@ -115,21 +115,11 @@ func CheckGeneratedDir(m *Manifest, t TargetManifest) error {
 			return fmt.Errorf("生成目录含有源码或配置文件 %s", entry.Name())
 		}
 	}
-	base, opposite := "app", "bench"
-	if t.ResolvedVariant() == VariantBench {
-		base, opposite = opposite, base
-	}
-	if lower == opposite+"/generated" {
-		return fmt.Errorf("生成目录与变体 %s 冲突", t.ResolvedVariant())
-	}
 	return nil
 }
 
-// CheckScaffoldPaths 防止竞赛目标的脚手架或接线操作沿链接写到工程外。
+// CheckScaffoldPaths 防止脚手架或接线操作沿链接写到工程外。
 func CheckScaffoldPaths(cfg *Config) error {
-	if cfg.IsBench() {
-		return nil
-	}
 	files := append(ScaffoldPaths(), "app/"+mainTemplateName)
 	for _, name := range cfg.FsmNames() {
 		if !ValidFsmName(name) {
@@ -147,18 +137,12 @@ func CheckScaffoldPaths(cfg *Config) error {
 
 // CheckGeneratedIncludes 定位与自定义生成目录冲突的旧 include。
 func CheckGeneratedIncludes(root string, t TargetManifest) error {
-	base := "app"
-	if t.ResolvedVariant() == VariantBench {
-		base = "bench"
-	}
+	const base = "app"
 	if path.Clean(t.GeneratedDir) == base+"/generated" {
 		return nil
 	}
 	output := filepath.Join(root, filepath.FromSlash(t.GeneratedDir))
 	dirs := []string{"_egadapter", base}
-	if base == "bench" {
-		dirs = append(dirs, "_bench")
-	}
 	for _, dir := range dirs {
 		prefix := base + "/"
 		if dir == base {

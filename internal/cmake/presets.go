@@ -138,7 +138,7 @@ func (p *Presets) BuildConfiguration(name string) (string, error) {
 
 // Configuration 只暴露 CLI 使用的展开后字段。
 type Configuration struct {
-	BinaryDir, ToolchainFile, Target, Variant string
+	BinaryDir, ToolchainFile, Target string
 }
 
 func (p *Presets) Configure(name string) (Configuration, error) {
@@ -172,5 +172,5 @@ func (p *Presets) Configure(name string) (Configuration, error) {
 	if toolchain == "" {
 		toolchain = cache("CMAKE_TOOLCHAIN_FILE")
 	}
-	return Configuration{BinaryDir: filepath.Clean(dir), ToolchainFile: toolchain, Target: cache("EGA_CONFIG_TARGET"), Variant: cache("EGA_FIRMWARE_VARIANT")}, nil
+	return Configuration{BinaryDir: filepath.Clean(dir), ToolchainFile: toolchain, Target: cache("EGA_CONFIG_TARGET")}, nil
 }

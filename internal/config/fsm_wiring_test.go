@@ -130,20 +130,3 @@ func TestCheckFsmWiringMissingActionsDifference(t *testing.T) {
 		t.Errorf("CheckFsmWiring 应当报出动作骨架缺失:\n%s", fullTexts)
 	}
 }
-
-func TestCheckFsmWiringSkipsBenchTarget(t *testing.T) {
-	// Bench 固件不参与状态机，接线只属于竞赛固件。
-	root := fsmWiringProject(t, "", fsmWiringRobot, fsmWiringUpdate)
-	source, err := os.ReadFile(filepath.Join(root, "config", "targets", "robot.yaml"))
-	if err != nil {
-		t.Fatalf("读取配置失败: %v", err)
-	}
-	parsed, err := Parse(root, filepath.Join(root, "config", "targets", "robot.yaml"), "bench", source)
-	if err != nil {
-		t.Fatalf("解析配置失败: %v", err)
-	}
-	parsed.Variant = VariantBench
-	if problems := CheckFsmWiring(parsed); len(problems) > 0 {
-		t.Errorf("bench 目标不该报接线问题:\n%s", fsmProblemTexts(problems))
-	}
-}

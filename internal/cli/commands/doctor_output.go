@@ -61,7 +61,7 @@ func printDoctorHumanReport(w io.Writer, report doctorJSONReport, envOnly, verbo
 		}
 		var selected []string
 		for _, t := range project.InspectedTargets {
-			selected = append(selected, t.Name+"（"+doctor.VariantLabel(t)+"）")
+			selected = append(selected, t.Name)
 		}
 		p.multipleTargets = len(selected) > 1
 		if len(selected) > 0 {

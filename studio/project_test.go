@@ -46,7 +46,7 @@ func TestStudioProjectVersionsAndChangedManifest(t *testing.T) {
 	info := app.Project()
 	if info.Name != "临时工程" || info.ForgeVersion != "0.9.0" || info.StudioVersion != Version ||
 		info.MinCLI != "0.1.0" || info.DefaultTarget != "alpha" || info.EditTarget != "alpha" ||
-		info.DebugTarget != "alpha" || len(info.Targets) != 2 || info.Targets[1].Variant != "bench" {
+		info.DebugTarget != "alpha" || len(info.Targets) != 2 {
 		t.Fatalf("工程摘要异常：%+v", info)
 	}
 	doc := editorSnapshot(t, app)
@@ -113,32 +113,6 @@ func TestInvalidDebugConfigCanBeRepairedWithoutStartingSession(t *testing.T) {
 	}
 }
 
-func TestBenchDefaultAndExplicitDebug(t *testing.T) {
-	manifest := strings.Replace(editorManifestText, `default = "alpha"`, `default = "probe"`, 1)
-	app, root := newEditor(t, manifest)
-	if info := app.Project(); info.EditTarget != "probe" || info.DebugTarget != "" {
-		t.Fatalf("Bench 默认目标不应自动选择调试固件：%+v", info)
-	}
-	if _, err := app.SetDebugTarget("probe"); err == nil {
-		t.Fatal("不应使用 Bench 进行调试")
-	}
-	if info, err := app.SetDebugTarget("alpha"); err != nil || info.EditTarget != "probe" || info.DebugTarget != "alpha" {
-		t.Fatalf("手动调试目标异常：%+v %v", info, err)
-	}
-	// 重载时移除原调试目标，保留仍然有效的编辑目标。
-	editorWrite(t, root, config.ManifestFileName, manifest[:strings.Index(manifest, "[targets.alpha]")]+manifest[strings.Index(manifest, "[targets.probe]"):])
-	info, err := app.Reload()
-	if err != nil || info.DebugTarget != "" || info.EditTarget != "probe" || len(info.Targets) != 1 {
-		t.Fatalf("仅 Bench 工程仍保留过期调试目标：%+v %v", info, err)
-	}
-	if err := app.SetDemo(true); err == nil || app.Demo() {
-		t.Fatal("Bench 工程不能启动演示")
-	}
-	if _, err := app.DebugInfo(); err == nil {
-		t.Fatal("未选择调试目标时不能访问旧会话")
-	}
-}
-
 func TestEditingAndDebugSessionsAreIndependent(t *testing.T) {
 	app, root := newEditor(t, editorManifestText)
 	t.Cleanup(func() { app.shutdown(nil) })
@@ -151,7 +125,7 @@ func TestEditingAndDebugSessionsAreIndependent(t *testing.T) {
 	}
 	changes := []config.Edit{{Path: []string{"host"}, Value: []byte(`{"baudrate":460800}`)}}
 	if got := saveEdits(t, app, editorSnapshot(t, app), changes, ""); got.Status != "saved" || got.ReloadError != "" {
-		t.Fatalf("Bench 配置保存失败：%+v", got)
+		t.Fatalf("另一个目标的配置保存失败：%+v", got)
 	}
 	if !app.Demo() || app.demoDone != loop || app.Project().ConfiguredBaudrate != 115200 {
 		t.Fatal("更改其他配置不应影响调试")

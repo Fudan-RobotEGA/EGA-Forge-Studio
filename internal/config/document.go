@@ -33,7 +33,6 @@ type Document struct {
 	root         string
 	path         string
 	target       string
-	variant      string
 	generatedDir string
 	source       string // 磁盘内容，已把 CRLF 归一成 LF
 	revision     string // 磁盘内容的 sha256
@@ -70,7 +69,6 @@ func OpenDocumentFromManifest(manifest *Manifest, target string) (*Document, err
 		return nil, err
 	}
 	doc.manifest = manifest
-	doc.variant = item.ResolvedVariant()
 	doc.generatedDir = filepath.Join(root, filepath.FromSlash(item.GeneratedDir))
 	return doc, nil
 }
@@ -138,7 +136,7 @@ func (d *Document) Set(value any, path ...string) error {
 	return d.apply(Edit{Path: path, Value: raw})
 }
 
-// Config 返回带目标变体和生成目录的当前编辑结果，不读取或修改磁盘。
+// Config 返回带生成目录的当前编辑结果，不读取或修改磁盘。
 func (d *Document) Config() (*Config, error) {
 	text, err := d.render()
 	if err != nil {
@@ -149,7 +147,6 @@ func (d *Document) Config() (*Config, error) {
 		return nil, err
 	}
 	parsed.manifest = d.manifest
-	parsed.Variant = d.variant
 	parsed.GeneratedDir = d.generatedDir
 	return parsed, nil
 }

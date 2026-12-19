@@ -69,7 +69,7 @@ type ToolchainReport struct {
 	InstallHints   []InstallHint `json:"installHints,omitempty"`
 }
 
-// toolchainSpecs 与固件仓库 CMakeLists.txt / _cmake/gcc-arm-none-eabi.cmake / CMakePresets.json 保持一致。
+// toolchainSpecs 与固件仓库 CMakeLists.txt / CMakePresets.json 保持一致。
 var toolchainSpecs = []ToolSpec{
 	{Name: "cmake", Label: "CMake", Category: ToolCategoryBuild, Required: true, MinVersion: "3.22.0"},
 	{Name: "ninja", Label: "Ninja", Category: ToolCategoryBuild, Required: true},

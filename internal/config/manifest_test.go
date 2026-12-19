@@ -22,24 +22,17 @@ version = "0.5.0"
 min_cli = "0.4.0"
 
 [sync]
-managed = ["_bench/", "_egadapter/", "CMakeLists.txt"]
+managed = ["_egadapter/", "CMakeLists.txt"]
 exclude = []
 
 [targets]
 default = "robot"
 
 [targets.robot]
-variant = "competition"
 config = "config/targets/robot.yaml"
 generated_dir = "app/generated/"
 preset = "arm-release"
 debug_preset = "arm-debug"
-
-[targets.bench]
-variant = "bench"
-config = "config/targets/bench.yaml"
-generated_dir = "bench/generated/"
-preset = "arm-bench"
 `
 
 func TestParseManifestValid(t *testing.T) {
@@ -62,22 +55,25 @@ func TestParseManifestValid(t *testing.T) {
 	if manifest.Targets.Default != "robot" {
 		t.Fatalf("Targets.Default = %q，期望 robot", manifest.Targets.Default)
 	}
-	if got := manifest.TargetNames(); !reflect.DeepEqual(got, []string{"bench", "robot"}) {
-		t.Fatalf("TargetNames = %v，期望 [bench robot]", got)
+	if got := manifest.TargetNames(); !reflect.DeepEqual(got, []string{"robot"}) {
+		t.Fatalf("TargetNames = %v，期望 [robot]", got)
 	}
-	bench, err := manifest.Target("bench")
+	robot, err := manifest.Target("robot")
 	if err != nil {
-		t.Fatalf("Target(bench) 失败: %v", err)
+		t.Fatalf("Target(robot) 失败: %v", err)
 	}
-	if bench.ResolvedVariant() != VariantBench || bench.Config != "config/targets/bench.yaml" || bench.Preset != "arm-bench" {
-		t.Fatalf("bench target = %+v", bench)
+	if robot.Config != "config/targets/robot.yaml" || robot.Preset != "arm-release" || robot.DebugPreset != "arm-debug" {
+		t.Fatalf("robot target = %+v", robot)
+	}
+	if deprecated := manifest.DeprecatedVariantTargets(); len(deprecated) != 0 {
+		t.Fatalf("新清单不应报告废弃 variant，实际 %v", deprecated)
 	}
 	if _, err := manifest.Target("unknown"); err == nil || !strings.Contains(err.Error(), "未在 egaproject.toml 中声明") {
 		t.Fatalf("期望未声明目标报错，实际: %v", err)
 	}
 }
 
-func TestParseManifestDefaultVariantAndUpstream(t *testing.T) {
+func TestParseManifestDetectsDeprecatedVariant(t *testing.T) {
 	src := `
 manifest_version = 1
 
@@ -109,8 +105,18 @@ preset = "arm-release"
 	if err != nil {
 		t.Fatalf("Target(hero) 失败: %v", err)
 	}
-	if hero.ResolvedVariant() != VariantCompetition {
-		t.Fatalf("默认 variant 应为 competition，实际 %q", hero.ResolvedVariant())
+	if hero.Config != "config/targets/hero.yaml" {
+		t.Fatalf("hero target = %+v", hero)
+	}
+
+	// 旧清单里的 variant 字段仍可解析，但只用于提示删除。
+	legacy := strings.Replace(src, "[targets.hero]\n", "[targets.hero]\nvariant = \"competition\"\n", 1)
+	legacyManifest, err := ParseManifest([]byte(legacy), "egaproject.toml")
+	if err != nil {
+		t.Fatalf("带废弃 variant 的清单解析失败: %v", err)
+	}
+	if got := legacyManifest.DeprecatedVariantTargets(); !reflect.DeepEqual(got, []string{"hero"}) {
+		t.Fatalf("DeprecatedVariantTargets = %v，期望 [hero]", got)
 	}
 }
 
@@ -141,13 +147,8 @@ func TestParseManifestValidationErrors(t *testing.T) {
 			wantErr: "未在 [targets] 中声明",
 		},
 		{
-			name:    "invalid target variant",
-			content: strings.Replace(validManifestSample, `variant = "bench"`, `variant = "custom"`, 1),
-			wantErr: "variant",
-		},
-		{
 			name:    "path traversal in managed",
-			content: strings.Replace(validManifestSample, `"_bench/"`, `"../outside/"`, 1),
+			content: strings.Replace(validManifestSample, `"_egadapter/"`, `"../outside/"`, 1),
 			wantErr: "不能指向项目根目录之外",
 		},
 		{
@@ -190,7 +191,7 @@ func TestManifestCheckMinCLIVersion(t *testing.T) {
 	}
 }
 
-func TestLoadFromManifestDrivesVariantAndGeneratedDir(t *testing.T) {
+func TestLoadFromManifestDrivesGeneratedDir(t *testing.T) {
 	root := t.TempDir()
 	manifestSrc := `
 manifest_version = 1
@@ -207,16 +208,14 @@ min_cli = "0.4.0"
 default = "hero"
 
 [targets.hero]
-variant = "competition"
 config = "config/targets/hero.yaml"
 generated_dir = "app/custom_gen/"
 preset = "arm-release"
 
 [targets.rig]
-variant = "bench"
 config = "config/targets/rig.yaml"
-generated_dir = "bench/custom_gen/"
-preset = "arm-bench"
+generated_dir = "app/rig_gen/"
+preset = "arm-release"
 `
 	if err := os.WriteFile(ManifestPath(root), []byte(manifestSrc), 0o644); err != nil {
 		t.Fatal(err)
@@ -238,30 +237,23 @@ preset = "arm-bench"
 	if err != nil {
 		t.Fatalf("Load 默认目标失败: %v", err)
 	}
-	if heroCfg.Target != "hero" || heroCfg.IsBench() {
-		t.Fatalf("heroCfg = target=%q bench=%v", heroCfg.Target, heroCfg.IsBench())
+	if heroCfg.Target != "hero" {
+		t.Fatalf("heroCfg = target=%q", heroCfg.Target)
 	}
 	if got := GeneratedDir(heroCfg); got != filepath.Join(root, "app", "custom_gen") {
 		t.Fatalf("hero GeneratedDir = %q", got)
 	}
 	if len(OutputFiles(heroCfg)) <= 3 {
-		t.Fatalf("competition 变体应生成完整比赛固件头文件集合，实际 %d 个", len(OutputFiles(heroCfg)))
+		t.Fatalf("应生成完整固件头文件集合，实际 %d 个", len(OutputFiles(heroCfg)))
 	}
 
-	// 非 "test" 命名的 bench 变体目标也应走 bench 生成集合与自定义 generated_dir。
+	// 另一个目标使用自己的配置文件与生成目录。
 	rigCfg, err := Load(root, "rig")
 	if err != nil {
 		t.Fatalf("Load(rig) 失败: %v", err)
 	}
-	if !rigCfg.IsBench() {
-		t.Fatal("rig 应识别为 bench 变体")
-	}
-	if got := GeneratedDir(rigCfg); got != filepath.Join(root, "bench", "custom_gen") {
+	if got := GeneratedDir(rigCfg); got != filepath.Join(root, "app", "rig_gen") {
 		t.Fatalf("rig GeneratedDir = %q", got)
-	}
-	rigFiles := OutputFiles(rigCfg)
-	if len(rigFiles) != 3 {
-		t.Fatalf("bench 变体应生成 3 个头文件，实际 %d 个", len(rigFiles))
 	}
 
 	// 未在 egaproject.toml 声明的目标直接报错。
