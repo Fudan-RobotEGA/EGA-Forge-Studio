@@ -53,14 +53,13 @@ function isFsmCheck(c: DiagnosticCheck): boolean {
 }
 async function jump(c: DiagnosticCheck): Promise<void> {
   if (!editable(c) || !await chooseEditTarget(c.target!)) return;
-  const competition = project.value.targets.find(t => t.name === c.target)?.variant === "competition";
-  if (competition && isFsmCheck(c)) {
+  if (isFsmCheck(c)) {
     emit("navigate", "fsm");
     return;
   }
   const section = c.message.match(/^([a-z_]+)[.:\s]/)?.[1] ?? "";
   configDraft.section = c.id.startsWith("override.") ? "overrides" : section === "variables" ? "debug" :
-    ["devices", "host", "debug", "safety", "daq", "overrides", "fsm"].includes(section) ? section : "overview";
+    ["devices", "host", "debug", "safety", "overrides", "fsm"].includes(section) ? section : "overview";
   configDraft.selected = section === "variables" ? "variables" : "";
   configDraft.device = configDraft.deviceType = "";
   configDraft.expanded[configDraft.section] = true;

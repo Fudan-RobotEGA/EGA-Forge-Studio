@@ -3,7 +3,6 @@
 
 export interface TargetInfo {
   name: string;
-  variant: "competition" | "bench";
   config: string;
   generatedDir: string;
   preset: string;

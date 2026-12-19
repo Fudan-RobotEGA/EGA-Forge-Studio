@@ -6,7 +6,6 @@ import {
   applyTheme,
   buildStamp,
   busy,
-  canEditFsm,
   editTarget,
   failedOpen,
   openProject,
@@ -69,7 +68,6 @@ let stopCloseListener: (() => void) | undefined;
 
 function pageDisabled(page: Page): boolean {
   if (page === "diagnostics") return false;
-  if (page === "fsm") return !canEditFsm.value;
   if (page === "config" || page === "connection") return !project.value.targets.length;
   return !project.value.debugTarget;
 }
@@ -245,7 +243,7 @@ onBeforeUnmount(() => {
         <VarsPage v-if="activePage === 'vars'" />
         <ConnectionPage v-if="activePage === 'connection'" />
         <ConfigPage v-if="activePage === 'config'" :key="editorVersion" />
-        <FsmPage v-if="activePage === 'fsm' && canEditFsm" :key="editorVersion" />
+        <FsmPage v-if="activePage === 'fsm'" :key="editorVersion" />
       </template>
     </main>
 

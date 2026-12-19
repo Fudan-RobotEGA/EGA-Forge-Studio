@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, toRefs, watch } from "vue";
 import mermaid from "mermaid";
 import { fsmApi, type FsmFileInfo, type FsmFileView, type FsmSaveResult, type FsmSummary } from "../api";
-import { busy, canEditFsm, editTarget, project, runOperation, showNotice, theme } from "../studio";
+import { busy, editTarget, project, runOperation, showNotice, theme } from "../studio";
 import {
   configDraft,
   configDirty,
@@ -178,7 +178,7 @@ function reportResult(result: FsmSaveResult, action: string, refreshError: strin
 }
 
 function write(action: "save" | "create" | "reference", entry?: FsmFileInfo): void {
-  if (busy.value || loading.value || !canEditFsm.value || !fsmDraft.mapping) return;
+  if (busy.value || loading.value || !fsmDraft.mapping) return;
   if (action === "create" && !canCreate.value) return;
   if (action === "save" && (!current.value || !dirty.value)) return;
   if (action === "reference" && (!entry || dirty.value)) return;

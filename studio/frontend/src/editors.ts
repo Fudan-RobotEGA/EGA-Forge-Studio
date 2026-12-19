@@ -3,7 +3,7 @@ import { computed, reactive, ref, shallowRef } from "vue";
 import type { ConfigProblem, FsmFileInfo, SaveResult } from "./api";
 import { deepEqual, type ConfigMap } from "./configModel";
 
-export const CONFIG_SECTIONS = ["host", "devices", "safety", "debug", "variables", "daq", "overrides"] as const;
+export const CONFIG_SECTIONS = ["host", "devices", "safety", "debug", "variables", "overrides"] as const;
 
 function newConfigDraft() {
   return {

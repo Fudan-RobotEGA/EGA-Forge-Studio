@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { configApi, fsmApi, type ConfigDocumentSnapshot, type ConfigEdit, type ConfigProblem } from "../api";
-import { busy, canEditFsm, editTarget, project, runOperation, showNotice, switchEditTarget } from "../studio";
+import { busy, editTarget, project, runOperation, showNotice, switchEditTarget } from "../studio";
 import {
   askConfirm,
   changedSections,
@@ -59,7 +59,6 @@ const SECTION_LABELS: Record<string, string> = {
   debug: "Debug",
   variables: "变量",
   safety: "安全与恢复",
-  daq: "DAQ 采集",
   fsm: "状态机",
   overrides: "覆盖项"
 };
@@ -80,7 +79,6 @@ const sectionLeaves = computed<Record<string, { key: string; label: string }[]>>
     { key: "variables", label: "变量表" }
   ],
   safety: [],
-  daq: [],
   fsm: [],
   overrides: []
 }));
@@ -97,10 +95,7 @@ const fsmSelectable = computed(() =>
   fsmCandidates.value.filter((name) => !fsmReferenced.value.includes(name))
 );
 
-const treeSections = computed<string[]>(() => canEditFsm.value
-  ? ["overview", "host", "devices", "safety", "debug", "fsm", "overrides"]
-  : ["overview", "host", "devices", "daq", ...(asList(store.baseline.fsm).length ? ["fsm"] : []), "overrides"]
-);
+const treeSections = ["overview", "host", "devices", "safety", "debug", "fsm", "overrides"];
 
 const counts = computed(() => ({
   devices: namesOf("devices").length,
@@ -169,7 +164,7 @@ function normaliseDocument(raw: ConfigValue): ConfigMap {
 
 function edits(): ConfigEdit[] {
   return changedSections.value.map((key) => {
-    if ((key === "daq" || key === "safety") && !namesOf(key).length) return { path: [key] };
+    if (key === "safety" && !namesOf(key).length) return { path: [key] };
     return { path: [key], value: clone(store.draft[key]) };
   });
 }
@@ -186,7 +181,7 @@ function applySnapshot(doc: ConfigDocumentSnapshot): void {
   store.draft = normaliseDocument(nodeToValue(doc.tree));
   store.baseline = clone(store.draft);
   store.loaded = true;
-  if (!treeSections.value.includes(store.section)) go("overview");
+  if (!treeSections.includes(store.section)) go("overview");
   if (store.device && !(store.device in asMap(store.draft.devices))) store.device = "";
 }
 
@@ -485,13 +480,11 @@ watch(
 onMounted(() => {
   window.addEventListener("keydown", onKeyDown);
   if (!store.loaded) void load();
-  if (canEditFsm.value) {
-    void fsmApi.candidates().then(names => {
-      fsmCandidates.value = names ?? [];
-    }).catch(error => {
-      if (!disposed) showNotice("读取状态机列表失败，" + String(error), true);
-    });
-  }
+  void fsmApi.candidates().then(names => {
+    fsmCandidates.value = names ?? [];
+  }).catch(error => {
+    if (!disposed) showNotice("读取状态机列表失败，" + String(error), true);
+  });
 });
 
 onBeforeUnmount(() => {
@@ -510,7 +503,7 @@ onBeforeUnmount(() => {
       <div class="page-tools">
         <select :value="project.editTarget" title="编辑目标" @change="switchEditTarget">
           <option v-if="!editTarget" value="" disabled>选择编辑目标</option>
-          <option v-for="target in project.targets" :key="target.name" :value="target.name">{{ target.name }} · {{ target.variant }}</option>
+          <option v-for="target in project.targets" :key="target.name" :value="target.name">{{ target.name }} · {{ target.config }}</option>
         </select>
         <span class="muted config-path" :title="store.path">{{ editTarget?.config }}</span>
         <button class="ghost" @click="togglePreview" :disabled="!store.loaded">{{ ui.showPreview ? "收起预览" : "预览" }}</button>
@@ -595,7 +588,6 @@ onBeforeUnmount(() => {
                 </div>
               </div>
 
-              <template v-if="canEditFsm">
               <div class="config-inventory-row">
                 <div class="config-inventory-head">
                   <h3>Debug <small class="muted">{{ counts.messages }} 条消息 · {{ counts.telemetry }} 个遥测字段</small></h3>
@@ -621,22 +613,17 @@ onBeforeUnmount(() => {
                 </div>
               </div>
 
-              </template>
-
               <div class="config-inventory-row">
                 <div class="config-inventory-head">
-                  <h3>{{ canEditFsm ? "安全与恢复" : "DAQ 采集" }}</h3>
-                  <button class="ghost tiny" @click="go(canEditFsm ? 'safety' : 'daq')">修改</button>
+                  <h3>安全与恢复</h3>
+                  <button class="ghost tiny" @click="go('safety')">修改</button>
                 </div>
                 <div class="config-inventory-body">
-                  <template v-if="canEditFsm">启动时允许输出 · {{ asMap(store.draft.safety).master_enable === true ? "开启" : "关闭" }}</template>
-                  <template v-else>{{ asMap(store.draft.daq).port || "未配置采集端口" }}
-                    <span v-if="asMap(store.draft.daq).default_rate_hz"> · {{ asMap(store.draft.daq).default_rate_hz }} Hz</span>
-                  </template>
+                  启动时允许输出 · {{ asMap(store.draft.safety).master_enable === true ? "开启" : "关闭" }}
                 </div>
               </div>
 
-              <div v-if="canEditFsm" class="config-inventory-row">
+              <div class="config-inventory-row">
                 <div class="config-inventory-head">
                   <h3>状态机 <small class="muted">{{ counts.fsm }} 个</small></h3>
                   <button class="ghost tiny" @click="go('fsm')">修改</button>
@@ -687,11 +674,6 @@ onBeforeUnmount(() => {
           </div>
 
           <div v-else-if="store.section === 'devices'" class="config-section">
-            <div v-if="!canEditFsm && !store.device && !store.deviceType" class="form-row">
-              <span class="muted">Bench 电机</span>
-              <button class="ghost" @click="onLeaf('devices', 'dji_motor_group')">DJI 电机组</button>
-              <button class="ghost" @click="onLeaf('devices', 'dm_motor')">达妙电机</button>
-            </div>
             <ConfigImu
               v-if="store.device && isImuDevice"
               :name="store.device"
@@ -719,7 +701,7 @@ onBeforeUnmount(() => {
             />
           </div>
 
-          <div v-else-if="canEditFsm && store.section === 'debug'" class="config-section">
+          <div v-else-if="store.section === 'debug'" class="config-section">
             <ConfigRecords
               v-if="store.selected === 'variables'"
               kind="variables"
@@ -729,11 +711,7 @@ onBeforeUnmount(() => {
             <ConfigDebug v-else :debug="asMap(store.draft.debug)" :selected="store.selected || 'flags'" :problems="problemsForActive" />
           </div>
 
-          <ConfigVariant
-            v-else-if="store.section === 'safety' || store.section === 'daq'"
-            :section="store.section"
-            :draft="store.draft"
-          />
+          <ConfigVariant v-else-if="store.section === 'safety'" :draft="store.draft" />
 
           <div v-else-if="store.section === 'fsm'" class="config-section">
             <header class="config-section-head">
@@ -758,8 +736,7 @@ onBeforeUnmount(() => {
               </tbody>
             </table>
 
-            <p v-if="!canEditFsm" class="hint">Bench 目标不使用状态机，请移除已有引用后保存。状态图文件将保留。</p>
-            <div v-else class="config-add-row">
+            <div class="config-add-row">
               <select @change="addFsm">
                 <option value="">添加状态机…</option>
                 <option v-for="name in fsmSelectable" :key="name" :value="name">{{ name }}</option>

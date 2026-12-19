@@ -178,8 +178,6 @@ export const project = ref<ProjectInfo>({
   configuredBaudrate: 115200
 });
 export const editTarget = computed(() => project.value.targets.find(target => target.name === project.value.editTarget));
-export const competitionTargets = computed(() => project.value.targets.filter(target => target.variant === "competition"));
-export const canEditFsm = computed(() => editTarget.value?.variant === "competition");
 export const busy = ref(false);
 export const recentProjects = ref<RecentProject[]>([]);
 export const projectError = ref("");

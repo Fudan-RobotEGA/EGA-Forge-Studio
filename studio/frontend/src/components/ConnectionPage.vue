@@ -3,7 +3,6 @@ import { computed } from "vue";
 import {
   baudrate,
   connect,
-  competitionTargets,
   debugInfo,
   demoMode,
   disconnect,
@@ -45,12 +44,12 @@ const diagnostics = computed(() => [
       <article class="panel-card wide">
         <h2>调试目标</h2>
         <div class="form-row">
-          <select title="调试目标" :value="project.debugTarget" :disabled="!competitionTargets.length" @change="switchDebugTarget">
+          <select title="调试目标" :value="project.debugTarget" :disabled="!project.targets.length" @change="switchDebugTarget">
             <option value="">未选择</option>
-            <option v-for="target in competitionTargets" :key="target.name" :value="target.name">{{ target.name }} · {{ target.config }}</option>
+            <option v-for="target in project.targets" :key="target.name" :value="target.name">{{ target.name }} · {{ target.config }}</option>
           </select>
         </div>
-        <p v-if="!competitionTargets.length" class="hint">此工程只有 Bench 目标，无法使用 Debug 串口、变量读写或演示模式。</p>
+        <p v-if="!project.targets.length" class="hint">此工程没有声明构建目标，无法使用 Debug 串口、变量读写或演示模式。</p>
       </article>
 
       <template v-if="project.debugTarget">
