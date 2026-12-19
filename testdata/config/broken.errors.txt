@@ -1,4 +1,5 @@
 private_section: 不支持的配置字段；发布版本不接受私有配置
+daq: 不支持的配置字段；发布版本不接受私有配置
 schema_version: 必须为 1
 host.extra_field: 不支持的配置字段
 devices.drive.port: dji_motor_group 不能使用 uart1
@@ -33,7 +34,5 @@ variables.kd.id: 必须是 0x01 到 0xff 的整数
 variables.kd: bool 不支持 min/max
 host.baudrate: 必须是正整数
 host.timeout: 必须是正数
-daq.block_bytes: 必须是 32 到 236 之间的整数
-daq.default_rate_hz: 不能大于 max_rate_hz
 overrides.broken.match: 缺少字段
 overrides.broken.value: 缺少字段
