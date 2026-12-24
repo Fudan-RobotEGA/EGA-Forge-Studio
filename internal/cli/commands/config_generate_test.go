@@ -40,13 +40,6 @@ preset = "arm-release"
 	if err := os.WriteFile(filepath.Join(targetsDir, "robot.yaml"), []byte(minimal), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Join(root, "app"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(root, "app", "main.cpp.template"), []byte("int main() { return 0; }\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
 	run := func(args ...string) error {
 		cmd := NewConfigCommand(&utils.Options{Root: root, Format: "human"})
 		cmd.SilenceUsage = true

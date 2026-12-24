@@ -120,7 +120,7 @@ func CheckGeneratedDir(m *Manifest, t TargetManifest) error {
 
 // CheckScaffoldPaths 防止脚手架或接线操作沿链接写到工程外。
 func CheckScaffoldPaths(cfg *Config) error {
-	files := append(ScaffoldPaths(), "app/"+mainTemplateName)
+	files := ScaffoldPaths()
 	for _, name := range cfg.FsmNames() {
 		if !ValidFsmName(name) {
 			continue

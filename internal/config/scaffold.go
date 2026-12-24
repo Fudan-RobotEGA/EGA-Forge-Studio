@@ -12,10 +12,7 @@ import (
 	"strings"
 )
 
-const (
-	appTemplatesRoot = "templates/app"
-	mainTemplateName = "main.cpp.template"
-)
+const appTemplatesRoot = "templates/app"
 
 //go:embed templates/app
 var embeddedAppTemplates embed.FS
@@ -37,9 +34,6 @@ func mustLoadScaffoldFiles() []scaffoldFile {
 			return nil
 		}
 		relative := strings.TrimPrefix(entryPath, appTemplatesRoot+"/")
-		if relative == mainTemplateName {
-			return nil
-		}
 		contents, err := embeddedAppTemplates.ReadFile(entryPath)
 		if err != nil {
 			return err
@@ -58,7 +52,7 @@ func mustLoadScaffoldFiles() []scaffoldFile {
 
 // ScaffoldPaths 返回竞赛脚手架会补齐的相对路径，供只读诊断使用。
 func ScaffoldPaths() []string {
-	paths := []string{"app/main.cpp"}
+	paths := make([]string, 0, len(scaffoldFiles))
 	for _, file := range scaffoldFiles {
 		paths = append(paths, path.Join("app", file.path))
 	}
@@ -79,34 +73,10 @@ func CheckScaffoldIncludes(root string) error {
 			conflicts = append(conflicts, path.Join("app", file.path))
 		}
 	}
-	exists, err := pathExists(filepath.Join(root, "app", "main.cpp"))
-	if err != nil {
-		return err
-	}
-	if !exists {
-		data, err := mainTemplate(root)
-		if err != nil {
-			return err
-		}
-		if include.Match(data) {
-			conflicts = append(conflicts, "app/main.cpp")
-		}
-	}
 	if len(conflicts) > 0 {
 		return fmt.Errorf("以下脚手架模板仍引用 generated/：%s", strings.Join(conflicts, "、"))
 	}
 	return nil
-}
-
-func mainTemplate(root string) ([]byte, error) {
-	contents, err := os.ReadFile(filepath.Join(root, "app", mainTemplateName))
-	if errors.Is(err, fs.ErrNotExist) {
-		contents, err = embeddedAppTemplates.ReadFile(path.Join(appTemplatesRoot, mainTemplateName))
-	}
-	if err != nil {
-		return nil, &ConfigError{Message: "读取 main.cpp 模板失败: " + err.Error()}
-	}
-	return contents, nil
 }
 
 // generatedPrefix 返回由应用源文件引用本目标头文件时的路径前缀。
@@ -147,7 +117,7 @@ func scaffoldProject(cfg *Config) ([]string, error) {
 		}
 	}
 
-	created := make([]string, 0, len(scaffoldFiles)+1)
+	created := make([]string, 0, len(scaffoldFiles))
 	for _, file := range scaffoldFiles {
 		target := filepath.Join(appDirectory, filepath.FromSlash(file.path))
 		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
@@ -166,21 +136,6 @@ func scaffoldProject(cfg *Config) ([]string, error) {
 		created = append(created, target)
 	}
 
-	mainPath := filepath.Join(appDirectory, "main.cpp")
-	exists, err := pathExists(mainPath)
-	if err != nil {
-		return nil, err
-	}
-	if !exists {
-		contents, readErr := mainTemplate(root)
-		if readErr != nil {
-			return nil, readErr
-		}
-		if err := writeScaffold(cfg, mainPath, contents); err != nil {
-			return nil, &ConfigError{Message: "写入 " + mainPath + " 失败: " + err.Error()}
-		}
-		created = append(created, mainPath)
-	}
 	return created, nil
 }
 
