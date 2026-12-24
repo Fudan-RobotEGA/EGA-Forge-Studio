@@ -2,6 +2,14 @@
 
 本文件记录 EGA-Forge Studio（`EGA-CLI` 与 `EGA-Studio`）的独立发布变更。
 
+## 0.8.2
+
+- 配置与校验：修正 `decodeNode` 调用签名使工程可编译；`mergeMapping` 改为按 source 键序重建并保留已有键节点与注释；`ParseVarValue`/`encodeVarValue` 增加整数范围与浮点有限性校验；`debug.enabled` 必须为布尔值；自定义设备名须为可用 C++ 标识符，CAN 组至少配置一个非零接收 ID；生成目录保护扩展到 `app/custom` 与 `config/` 前缀；覆盖项文件路径统一使用 `CheckProjectPath`（拦截越界、`.git` 与符号链接）；`-dev` 开发版本跳过 `min_cli` 拦截；`findOverrideValue` 只在赋值号右侧匹配并避免命中标识符内的数字；`asNumber` 拒绝 NaN/Inf。
+- 调试与同步：串口读取变量改用独立的完成通道通知断开，消除关闭已关闭通道与延迟匹配的竞态；串口写入处理短写并串行化；`ega sync` 只清理实际删除同步文件的父目录，`samePath` 先解析符号链接；`ega doctor` 检查 `robot.hpp` 是否声明 `start(`。
+- Studio 与脚本：配置页 `debug.messages`/`telemetry_fields` 缺失时自动创建；设备编辑切换类型时清理不适用字段并补齐 `reversed`/`reduction_ratio`；无目标时禁用状态机页；安装脚本下载公开 Release 资产改为匿名下载，`install.sh` 参数解析修正。
+- 模板：`app/tasks/pipeline.cpp` 落后拍不再执行任何动作也不再喂狗，由看门狗兜底复位；`app/robot.hpp` 的 `zero_all()` 恢复为内部方法。
+- 同步 `references/EGA-Forge` 至 v0.7.2（要求 CLI ≥ 0.8.2）。
+
 ## 0.8.1
 
 - 启动生成：`Robot::start()` 只唤醒并等待非 `ignore` 策略的执行器；生成文件顶部提供 `wait_online(ready, tick, retry, timeout_ms, retry_ms)` 模板；等待中每拍用设备 `safe_stop()` 保活并 `update()`（1 ms 节拍），每 5 ms 未上线重试 `revive()` + `service()`；`wake_all()` 每台发出唤醒帧后推进一拍 `service()`。
