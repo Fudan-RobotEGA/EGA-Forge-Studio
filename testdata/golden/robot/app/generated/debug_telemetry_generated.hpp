@@ -3,7 +3,7 @@
 #define EGA_GENERATED_DEBUG_TELEMETRY_HPP
 
 #include "debug/telemetry.hpp"
-#include "protocol/payload.hpp"
+#include "comm/payload.hpp"
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -18,7 +18,7 @@ struct Sample {
 inline bool send(const Sample& sample)
 {
     std::array<std::uint8_t, 6U> payload{};
-    ega::protocol::Writer writer(payload);
+    ega::comm::Writer writer(payload);
     if (!writer.write(sample.example_tick)) return false;
     if (!writer.write(sample.example_velocity)) return false;
     return writer.complete() && ega::debug::telemetry_send(

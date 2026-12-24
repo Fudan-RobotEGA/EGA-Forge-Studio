@@ -406,7 +406,7 @@ func renderProtocolCodec(target *lines, direction string, fields []protocolField
 		"inline bool encode_"+direction+"(const "+structName+"& value, std::span<std::uint8_t> output)",
 		"{",
 		"    if (output.size() < "+direction+"_payload_size) return false;",
-		"    ega::protocol::Writer writer(output.first("+direction+"_payload_size));",
+		"    ega::comm::Writer writer(output.first("+direction+"_payload_size));",
 	)
 	for _, field := range fields {
 		if field.count == 1 {
@@ -421,7 +421,7 @@ func renderProtocolCodec(target *lines, direction string, fields []protocolField
 		"inline bool decode_"+direction+"(std::span<const std::uint8_t> input, "+structName+"& value)",
 		"{",
 		"    if (input.size() != "+direction+"_payload_size) return false;",
-		"    ega::protocol::Reader reader(input);",
+		"    ega::comm::Reader reader(input);",
 	)
 	for _, field := range fields {
 		if field.count == 1 {
@@ -479,7 +479,7 @@ func RenderDeviceProtocol(config *Config) string {
 		"#define "+guard,
 		"",
 		`#include "device/board_comm.hpp"`,
-		`#include "protocol/payload.hpp"`,
+		`#include "comm/payload.hpp"`,
 		`#include "device/usb_link.hpp"`,
 		"#include <array>",
 		"#include <cstddef>",

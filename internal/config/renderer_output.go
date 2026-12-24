@@ -336,7 +336,7 @@ func RenderTelemetrySchema(config *Config) string {
 		"#define EGA_GENERATED_DEBUG_TELEMETRY_HPP",
 		"",
 		`#include "debug/telemetry.hpp"`,
-		`#include "protocol/payload.hpp"`,
+		`#include "comm/payload.hpp"`,
 		"#include <array>",
 		"#include <cstddef>",
 		"#include <cstdint>",
@@ -352,7 +352,7 @@ func RenderTelemetrySchema(config *Config) string {
 		"inline bool send(const Sample& sample)",
 		"{",
 		"    std::array<std::uint8_t, "+itod(payloadSize)+"U> payload{};",
-		"    ega::protocol::Writer writer(payload);",
+		"    ega::comm::Writer writer(payload);",
 	)
 	for _, field := range fields {
 		output.push("    if (!writer.write(sample." + field.name + ")) return false;")
