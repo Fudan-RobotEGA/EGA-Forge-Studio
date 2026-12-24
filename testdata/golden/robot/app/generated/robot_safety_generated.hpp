@@ -4,13 +4,49 @@
 
 #include <cstdint>
 
+#include "FreeRTOS.h"
 #include "bsp/system.hpp"
 #include "robot.hpp"
+#include "task.h"
 
 namespace ega::generated::robot_safety {
 inline constexpr std::uint32_t recovery_max_offline_us = 2000000U;
 inline constexpr std::uint16_t restart_drain_cycles = 50U;
 inline constexpr std::uint32_t actuator_wait_ms = 1000U;
+inline constexpr std::uint32_t actuator_wake_retry_ms = 5U;
+
+/// 等待条件成立：等待期间每拍 tick()，每 retry_ms 调一次 retry()；超时返回 false。
+template <typename Ready, typename Tick, typename Retry>
+inline bool wait_online(Ready&&       ready,
+                        Tick&&        tick,
+                        Retry&&       retry,
+                        std::uint32_t timeout_ms,
+                        std::uint32_t retry_ms)
+{
+    const std::uint64_t deadline =
+        ega::bsp::dwt::time_us() +
+        static_cast<std::uint64_t>(timeout_ms) * 1000U;
+    std::uint64_t next_retry =
+        ega::bsp::dwt::time_us() +
+        static_cast<std::uint64_t>(retry_ms) * 1000U;
+    while (!ready())
+    {
+        const std::uint64_t now = ega::bsp::dwt::time_us();
+        if (now >= deadline)
+        {
+            return false;
+        }
+        if (now >= next_retry)
+        {
+            retry();
+            next_retry = ega::bsp::dwt::time_us() +
+                static_cast<std::uint64_t>(retry_ms) * 1000U;
+            continue;
+        }
+        tick();
+    }
+    return true;
+}
 } // namespace ega::generated::robot_safety
 
 namespace ega::app {
@@ -32,12 +68,11 @@ inline void Robot::restore_all()
     example_gripper_.safe_restore();
 }
 
-// 唤醒执行器：需要握手才有反馈的设备在这里准备一次，不改变闸门。
+// 唤醒执行器：需要握手才有反馈的设备在这里准备一次，每台发完推进一拍，不改变闸门。
 inline void Robot::wake_all()
 {
-    (void)example_wheels_.revive();
-    (void)example_dm_.revive();
     (void)example_gripper_.revive();
+    service();
 }
 
 // 给不发命令就不应答的执行器补零，不重复触发 on_stop()。
@@ -53,19 +88,19 @@ inline void Robot::start()
 {
     safety_output();
     wake_all();
-    service();
-    if (!wait_for([this] { return example_wheels_.online(); },
-                  ega::generated::robot_safety::actuator_wait_ms))
-    {
-        ega::bsp::system::restart();
-    }
-    if (!wait_for([this] { return example_dm_.is_online(); },
-                  ega::generated::robot_safety::actuator_wait_ms))
-    {
-        ega::bsp::system::restart();
-    }
-    if (!wait_for([this] { return example_gripper_.is_online(); },
-                  ega::generated::robot_safety::actuator_wait_ms))
+    if (!ega::generated::robot_safety::wait_online(
+            [this] { return example_gripper_.is_online(); },
+            [this] {
+                example_gripper_.safe_stop();
+                update();
+                vTaskDelay(pdMS_TO_TICKS(1U));
+            },
+            [this] {
+                (void)example_gripper_.revive();
+                service();
+            },
+            ega::generated::robot_safety::actuator_wait_ms,
+            ega::generated::robot_safety::actuator_wake_retry_ms))
     {
         ega::bsp::system::restart();
     }

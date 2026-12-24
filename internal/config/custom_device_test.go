@@ -314,24 +314,21 @@ func TestRenderCustomDeviceStart(t *testing.T) {
 	if !strings.Contains(output, "inline void Robot::start()") {
 		t.Fatal("robot_safety 生成物缺少 Robot::start")
 	}
-	// 启动等待只认 stop 策略的实例。
-	if !strings.Contains(output, "[this] { return gripper_.is_online(); }") {
-		t.Error("stop 策略的自定义设备应纳入启动等待")
+	// ignore 之外的实例纳入启动等待。
+	if !strings.Contains(output, "[this] { return gripper_.is_online(); }") ||
+		!strings.Contains(output, "[this] { return scale_.is_online(); }") {
+		t.Error("disable_all / stop 策略的自定义设备应纳入启动等待")
 	}
-	for _, unwanted := range []string{
-		"[this] { return scale_.is_online(); }",
-		"[this] { return lamp_.is_online(); }",
-	} {
-		if strings.Contains(output, unwanted) {
-			t.Errorf("非 stop 策略的自定义设备不应纳入启动等待: %q", unwanted)
-		}
+	if strings.Contains(output, "[this] { return lamp_.is_online(); }") {
+		t.Error("ignore 策略的自定义设备不应纳入启动等待")
 	}
 	// 唤醒只覆盖纳入启动等待的执行器；自定义设备没有统一的零命令接口，不补零。
-	if !strings.Contains(output, "(void)gripper_.revive();") {
-		t.Error("stop 策略的自定义设备应在 wake_all 中唤醒")
+	if !strings.Contains(output, "(void)gripper_.revive();") ||
+		!strings.Contains(output, "(void)scale_.revive();") {
+		t.Error("disable_all / stop 策略的自定义设备应在 wake_all 中唤醒")
 	}
-	if strings.Contains(output, "(void)scale_.revive();") || strings.Contains(output, "(void)lamp_.revive();") {
-		t.Error("非 stop 策略的自定义设备不应唤醒")
+	if strings.Contains(output, "(void)lamp_.revive();") {
+		t.Error("ignore 策略的自定义设备不应唤醒")
 	}
 	for _, unwanted := range []string{"scale_.send(", "gripper_.command", "gripper_.send("} {
 		if strings.Contains(output, unwanted) {

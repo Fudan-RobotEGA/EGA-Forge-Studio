@@ -504,8 +504,10 @@ func RenderRobotSafety(config *Config) string {
 		"",
 		`#include <cstdint>`,
 		"",
+		`#include "FreeRTOS.h"`,
 		`#include "bsp/system.hpp"`,
 		`#include "robot.hpp"`,
+		`#include "task.h"`,
 		"",
 		"namespace ega::generated::robot_safety {",
 	)
@@ -525,6 +527,40 @@ func RenderRobotSafety(config *Config) string {
 		"inline constexpr std::uint32_t recovery_max_offline_us = "+jsNumberText(maxOfflineMs*1000)+"U;",
 		"inline constexpr std::uint16_t restart_drain_cycles = "+jsNumberText(drainCycles)+"U;",
 		"inline constexpr std::uint32_t actuator_wait_ms = 1000U;",
+		"inline constexpr std::uint32_t actuator_wake_retry_ms = 5U;",
+		"",
+		"/// 等待条件成立：等待期间每拍 tick()，每 retry_ms 调一次 retry()；超时返回 false。",
+		"template <typename Ready, typename Tick, typename Retry>",
+		"inline bool wait_online(Ready&&       ready,",
+		"                        Tick&&        tick,",
+		"                        Retry&&       retry,",
+		"                        std::uint32_t timeout_ms,",
+		"                        std::uint32_t retry_ms)",
+		"{",
+		"    const std::uint64_t deadline =",
+		"        ega::bsp::dwt::time_us() +",
+		"        static_cast<std::uint64_t>(timeout_ms) * 1000U;",
+		"    std::uint64_t next_retry =",
+		"        ega::bsp::dwt::time_us() +",
+		"        static_cast<std::uint64_t>(retry_ms) * 1000U;",
+		"    while (!ready())",
+		"    {",
+		"        const std::uint64_t now = ega::bsp::dwt::time_us();",
+		"        if (now >= deadline)",
+		"        {",
+		"            return false;",
+		"        }",
+		"        if (now >= next_retry)",
+		"        {",
+		"            retry();",
+		"            next_retry = ega::bsp::dwt::time_us() +",
+		"                static_cast<std::uint64_t>(retry_ms) * 1000U;",
+		"            continue;",
+		"        }",
+		"        tick();",
+		"    }",
+		"    return true;",
+		"}",
 		"} // namespace ega::generated::robot_safety", "",
 		"namespace ega::app {", "")
 
@@ -561,20 +597,18 @@ func RenderRobotSafety(config *Config) string {
 		switch deviceType {
 		case "dji_motor_group":
 			actuator = true
-			startup = true
 			online = member + ".online()"
 			zero = "(void)" + member + ".send(0, 0, 0, 0);"
 		case "dm_motor":
 			actuator = true
-			startup = true
 			zero = "(void)" + member + ".command_torque(0.0F);"
 		case "custom":
 			// 自定义设备一律进停机与恢复：底座对传感器也提供 safe_stop/safe_restore，
 			// 执行器角色由用户类的 on_stop() 保证真的发出零命令。
 			actuator = true
-			// 启动等待只纳入 on_offline: stop 的实例，其余策略由应用自行等待。
-			startup = policy == "stop"
 		}
+		// ignore 策略的设备不纳入启动唤醒与等待。
+		startup = actuator && policy != "ignore"
 		devices = append(devices, safetyDevice{
 			member:   member,
 			policy:   policy,
@@ -616,12 +650,13 @@ func RenderRobotSafety(config *Config) string {
 	output.push("}", "")
 
 	// 唤醒执行器：给需要握手才有反馈的设备做一次准备，不改变闸门。
-	output.push("// 唤醒执行器：需要握手才有反馈的设备在这里准备一次，不改变闸门。",
+	// 每台发出唤醒帧后推进一拍，让发送队列有时间排空，避免同拍挤爆。
+	output.push("// 唤醒执行器：需要握手才有反馈的设备在这里准备一次，每台发完推进一拍，不改变闸门。",
 		"inline void Robot::wake_all()", "{")
 	generated = false
 	for _, device := range devices {
 		if device.startup {
-			output.push("    (void)" + device.member + ".revive();")
+			output.push("    (void)"+device.member+".revive();", "    service();")
 			generated = true
 		}
 	}
@@ -651,15 +686,26 @@ func RenderRobotSafety(config *Config) string {
 		"// 返回时闸门仍然关着，是否出力由应用调用 set_output_allowed(true) 决定。",
 		"inline void Robot::start()", "{",
 		"    safety_output();",
-		"    wake_all();",
-		"    service();")
+		"    wake_all();")
 	for _, device := range devices {
 		if !device.startup {
 			continue
 		}
+		// 等待在线：每拍设备 safe_stop 保活并 update，每 5 ms revive + service。
 		output.push(
-			"    if (!wait_for([this] { return "+device.online+"; },",
-			"                  ega::generated::robot_safety::actuator_wait_ms))",
+			"    if (!ega::generated::robot_safety::wait_online(",
+			"            [this] { return "+device.online+"; },",
+			"            [this] {",
+			"                "+device.member+".safe_stop();",
+			"                update();",
+			"                vTaskDelay(pdMS_TO_TICKS(1U));",
+			"            },",
+			"            [this] {",
+			"                (void)"+device.member+".revive();",
+			"                service();",
+			"            },",
+			"            ega::generated::robot_safety::actuator_wait_ms,",
+			"            ega::generated::robot_safety::actuator_wake_retry_ms))",
 			"    {",
 			"        ega::bsp::system::restart();",
 			"    }")
