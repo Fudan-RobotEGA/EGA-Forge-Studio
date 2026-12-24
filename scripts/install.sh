@@ -2,8 +2,8 @@
 # EGA Forge Studio Linux (bash) / macOS (zsh) installer
 #
 # One-line install:
-#   curl -fsSL https://github.com/Fudan-RobotEGA/ega-forge-studio/releases/latest/download/install.sh | bash
-#   curl -fsSL https://github.com/Fudan-RobotEGA/ega-forge-studio/releases/latest/download/install.sh | zsh
+#   curl -fsSL https://github.com/Fudan-RobotEGA/EGA-Forge-Studio/releases/latest/download/install.sh | bash
+#   curl -fsSL https://github.com/Fudan-RobotEGA/EGA-Forge-Studio/releases/latest/download/install.sh | zsh
 #
 # Environment variables (for piped install):
 #   EGA_VERSION=v0.5.0        Install a specific version (default: latest release)
@@ -12,7 +12,7 @@
 #   EGA_NO_MODIFY_PATH=1      Do not modify shell profile PATH
 set -eu
 
-REPO="Fudan-RobotEGA/ega-forge-studio"
+REPO="Fudan-RobotEGA/EGA-Forge-Studio"
 API_BASE="${EGA_API_BASE:-https://api.github.com/repos/$REPO}"
 API_BASE="${API_BASE%/}"
 RELEASE_BASE="${EGA_RELEASE_BASE:-https://github.com/$REPO/releases/download}"
@@ -27,8 +27,8 @@ usage() {
 EGA Forge Studio Linux / macOS Installer
 
 Usage:
-  curl -fsSL https://github.com/Fudan-RobotEGA/ega-forge-studio/releases/latest/download/install.sh | bash
-  curl -fsSL https://github.com/Fudan-RobotEGA/ega-forge-studio/releases/latest/download/install.sh | zsh
+  curl -fsSL https://github.com/Fudan-RobotEGA/EGA-Forge-Studio/releases/latest/download/install.sh | bash
+  curl -fsSL https://github.com/Fudan-RobotEGA/EGA-Forge-Studio/releases/latest/download/install.sh | zsh
   sh scripts/install.sh [--version v0.5.0] [--cli-only] [--no-modify-path]
 
 Default install path:

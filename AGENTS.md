@@ -1,6 +1,6 @@
 # AGENTS.md
 
-本文件用于约束后续 AI Agent 在本仓库（`ega-forge-studio`）中的开发与维护行为。
+本文件用于约束后续 AI Agent 在本仓库（`EGA-Forge-Studio`）中的开发与维护行为。
 
 该文件分为人工规则区和agent维护区。**人工规则区严禁agent修改**。
 

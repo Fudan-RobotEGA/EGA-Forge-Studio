@@ -12,13 +12,13 @@ EGA-Forge 上位机工具集：跨平台命令行工具 **EGA-CLI**（`ega`）�
 Windows（PowerShell，同时安装 CLI 与桌面端）：
 
 ```powershell
-irm https://github.com/Fudan-RobotEGA/ega-forge-studio/releases/latest/download/install.ps1 | iex
+irm https://github.com/Fudan-RobotEGA/EGA-Forge-Studio/releases/latest/download/install.ps1 | iex
 ```
 
 Linux / macOS：
 
 ```bash
-curl -fsSL https://github.com/Fudan-RobotEGA/ega-forge-studio/releases/latest/download/install.sh | bash
+curl -fsSL https://github.com/Fudan-RobotEGA/EGA-Forge-Studio/releases/latest/download/install.sh | bash
 ```
 
 重开终端后验证并更新：

@@ -3,7 +3,7 @@ package update
 
 // self_update.go 实现 ega update 的核心下载、校验与原子替换逻辑。
 //
-// 从公开仓库 Fudan-RobotEGA/ega-forge-studio 的 GitHub Release 获取最新或指定标签，
+// 从公开仓库 Fudan-RobotEGA/EGA-Forge-Studio 的 GitHub Release 获取最新或指定标签，
 // 下载对应平台的带后缀资产（ega-windows-amd64.exe、ega-linux-amd64、ega-darwin-arm64、
 // ega-studio-windows-amd64.exe、ega-studio-linux-amd64、ega-studio-darwin-arm64.zip）
 // 以及 checksums.txt，经 SHA-256、文件头魔数与冒烟校验后原子替换本地程序。
@@ -32,7 +32,7 @@ import (
 )
 
 const (
-	selfUpdateRepository   = "Fudan-RobotEGA/ega-forge-studio"
+	selfUpdateRepository   = "Fudan-RobotEGA/EGA-Forge-Studio"
 	selfUpdateUserAgent    = "ega-cli"
 	minimumCLIAssetSize    = 1 << 20
 	releaseDownloadTimeout = 2 * time.Minute

@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 
 # 独立发布一个版本：校验分支与工作区、跑 preflight、打标签推送，
-# 并在 Fudan-RobotEGA/ega-forge-studio 创建 Release 上传 CLI 与 Windows 桌面端资产。
+# 并在 Fudan-RobotEGA/EGA-Forge-Studio 创建 Release 上传 CLI 与 Windows 桌面端资产。
 
 set -Eeuo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd -- "${SCRIPT_DIR}/.." && pwd)"
 
-REPO="Fudan-RobotEGA/ega-forge-studio"
+REPO="Fudan-RobotEGA/EGA-Forge-Studio"
 ASSET_NAMES=(
     ega-windows-amd64.exe
     ega-linux-amd64

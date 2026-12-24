@@ -1,7 +1,7 @@
 # EGA Forge Studio Windows installer (PowerShell 5.1 and PowerShell 7+)
 #
 # One-line install:
-#   irm https://github.com/Fudan-RobotEGA/ega-forge-studio/releases/latest/download/install.ps1 | iex
+#   irm https://github.com/Fudan-RobotEGA/EGA-Forge-Studio/releases/latest/download/install.ps1 | iex
 #
 # Environment variables (for irm | iex):
 #   $env:EGA_VERSION = "v0.5.0"      Install a specific version (default: latest release)
@@ -22,7 +22,7 @@ try {
     # PowerShell 7+ uses modern TLS by default.
 }
 
-$Repo = "Fudan-RobotEGA/ega-forge-studio"
+$Repo = "Fudan-RobotEGA/EGA-Forge-Studio"
 $ApiBase = if ($env:EGA_API_BASE) { $env:EGA_API_BASE.TrimEnd("/") } else { "https://api.github.com/repos/$Repo" }
 $ReleaseBase = if ($env:EGA_RELEASE_BASE) { $env:EGA_RELEASE_BASE.TrimEnd("/") } else { "https://github.com/$Repo/releases/download" }
 
@@ -35,7 +35,7 @@ function Show-Usage {
 EGA Forge Studio Windows Installer
 
 Usage:
-  irm https://github.com/Fudan-RobotEGA/ega-forge-studio/releases/latest/download/install.ps1 | iex
+  irm https://github.com/Fudan-RobotEGA/EGA-Forge-Studio/releases/latest/download/install.ps1 | iex
   pwsh -NoProfile -File scripts/install.ps1 [-Version v0.5.0] [-CliOnly] [-NoModifyPath]
 
 Default install paths:

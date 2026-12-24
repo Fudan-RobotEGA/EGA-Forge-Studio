@@ -7,14 +7,14 @@ param(
 )
 
 # 独立发布一个版本：校验分支与工作区、跑 preflight、打标签推送，
-# 并在 Fudan-RobotEGA/ega-forge-studio 创建 Release 上传 CLI 与 Windows 桌面端资产。
+# 并在 Fudan-RobotEGA/EGA-Forge-Studio 创建 Release 上传 CLI 与 Windows 桌面端资产。
 
 $ErrorActionPreference = "Stop"
 $OutputEncoding = [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Root = Split-Path -Parent $ScriptDir
-$Repo = "Fudan-RobotEGA/ega-forge-studio"
+$Repo = "Fudan-RobotEGA/EGA-Forge-Studio"
 $Assets = @(
     @{ Name = "ega-windows-amd64.exe"; Path = "build/bin/ega-windows-amd64.exe" }
     @{ Name = "ega-linux-amd64"; Path = "build/bin/ega-linux-amd64" }
