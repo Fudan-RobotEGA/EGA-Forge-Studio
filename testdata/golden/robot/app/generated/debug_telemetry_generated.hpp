@@ -3,10 +3,10 @@
 #define EGA_GENERATED_DEBUG_TELEMETRY_HPP
 
 #include "debug/telemetry.hpp"
+#include "protocol/payload.hpp"
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <cstring>
 #include <span>
 
 namespace ega::generated::debug_telemetry {
@@ -18,19 +18,12 @@ struct Sample {
 inline bool send(const Sample& sample)
 {
     std::array<std::uint8_t, 6U> payload{};
-    std::size_t offset = 0U;
-    const auto example_tick_bits = static_cast<std::uint16_t>(sample.example_tick);
-    payload[offset++] = static_cast<std::uint8_t>((example_tick_bits >> 0U) & 0xffU);
-    payload[offset++] = static_cast<std::uint8_t>((example_tick_bits >> 8U) & 0xffU);
-    std::uint32_t example_velocity_bits{};
-    std::memcpy(&example_velocity_bits, &sample.example_velocity, sizeof(example_velocity_bits));
-    payload[offset++] = static_cast<std::uint8_t>(example_velocity_bits & 0xffU);
-    payload[offset++] = static_cast<std::uint8_t>((example_velocity_bits >> 8U) & 0xffU);
-    payload[offset++] = static_cast<std::uint8_t>((example_velocity_bits >> 16U) & 0xffU);
-    payload[offset++] = static_cast<std::uint8_t>((example_velocity_bits >> 24U) & 0xffU);
-    return ega::debug::telemetry_send(
+    ega::protocol::Writer writer(payload);
+    if (!writer.write(sample.example_tick)) return false;
+    if (!writer.write(sample.example_velocity)) return false;
+    return writer.complete() && ega::debug::telemetry_send(
         ega::debug::config::telemetry_id,
-        std::span<const std::uint8_t>(payload.data(), offset));
+        std::span<const std::uint8_t>(payload.data(), writer.size()));
 }
 } // namespace ega::generated::debug_telemetry
 

@@ -313,13 +313,6 @@ type telemetryField struct {
 	size     int64
 }
 
-var telemetryTypes = map[string]protocolType{
-	"int8": {cpp: "std::int8_t", size: 1}, "uint8": {cpp: "std::uint8_t", size: 1},
-	"int16": {cpp: "std::int16_t", size: 2}, "uint16": {cpp: "std::uint16_t", size: 2},
-	"int32": {cpp: "std::int32_t", size: 4}, "uint32": {cpp: "std::uint32_t", size: 4},
-	"float32": {cpp: "float", size: 4},
-}
-
 func RenderTelemetrySchema(config *Config) string {
 	debug := config.Debug()
 	configured := object(mustGet(debug, "telemetry_fields"))
@@ -328,7 +321,7 @@ func RenderTelemetrySchema(config *Config) string {
 	for _, entry := range configured.Entries() {
 		field := object(entry.Value)
 		typeName := getString(field, "type")
-		typeInfo, ok := telemetryTypes[typeName]
+		typeInfo, ok := protocolTypes[typeName]
 		if !ok {
 			continue
 		}
@@ -343,10 +336,10 @@ func RenderTelemetrySchema(config *Config) string {
 		"#define EGA_GENERATED_DEBUG_TELEMETRY_HPP",
 		"",
 		`#include "debug/telemetry.hpp"`,
+		`#include "protocol/payload.hpp"`,
 		"#include <array>",
 		"#include <cstddef>",
 		"#include <cstdint>",
-		"#include <cstring>",
 		"#include <span>",
 		"",
 		"namespace ega::generated::debug_telemetry {",
@@ -359,30 +352,15 @@ func RenderTelemetrySchema(config *Config) string {
 		"inline bool send(const Sample& sample)",
 		"{",
 		"    std::array<std::uint8_t, "+itod(payloadSize)+"U> payload{};",
-		"    std::size_t offset = 0U;",
+		"    ega::protocol::Writer writer(payload);",
 	)
 	for _, field := range fields {
-		if field.typeName == "float32" {
-			output.push(
-				"    std::uint32_t "+field.name+"_bits{};",
-				"    std::memcpy(&"+field.name+"_bits, &sample."+field.name+", sizeof("+field.name+"_bits));",
-				"    payload[offset++] = static_cast<std::uint8_t>("+field.name+"_bits & 0xffU);",
-				"    payload[offset++] = static_cast<std::uint8_t>(("+field.name+"_bits >> 8U) & 0xffU);",
-				"    payload[offset++] = static_cast<std::uint8_t>(("+field.name+"_bits >> 16U) & 0xffU);",
-				"    payload[offset++] = static_cast<std::uint8_t>(("+field.name+"_bits >> 24U) & 0xffU);",
-			)
-			continue
-		}
-		bits := field.size * 8
-		output.push("    const auto " + field.name + "_bits = static_cast<std::uint" + itod(bits) + "_t>(sample." + field.name + ");")
-		for offset := int64(0); offset < field.size; offset++ {
-			output.push("    payload[offset++] = static_cast<std::uint8_t>((" + field.name + "_bits >> " + itod(offset*8) + "U) & 0xffU);")
-		}
+		output.push("    if (!writer.write(sample." + field.name + ")) return false;")
 	}
 	output.push(
-		"    return ega::debug::telemetry_send(",
+		"    return writer.complete() && ega::debug::telemetry_send(",
 		"        ega::debug::config::telemetry_id,",
-		"        std::span<const std::uint8_t>(payload.data(), offset));",
+		"        std::span<const std::uint8_t>(payload.data(), writer.size()));",
 		"}",
 		"} // namespace ega::generated::debug_telemetry",
 		"",

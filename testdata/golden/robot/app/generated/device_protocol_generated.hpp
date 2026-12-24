@@ -3,7 +3,7 @@
 #define EGA_GENERATED_DEVICE_PROTOCOL_ROBOT_HPP
 
 #include "device/board_comm.hpp"
-#include "device/protocol_payload.hpp"
+#include "protocol/payload.hpp"
 #include "device/usb_link.hpp"
 #include <array>
 #include <cstddef>
