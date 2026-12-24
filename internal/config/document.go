@@ -250,7 +250,7 @@ func (d *Document) render() (string, error) {
 		return "", &ConfigError{Message: "配置文档为空"}
 	}
 	original, originalErr := Decode([]byte(d.source))
-	edited, editedErr := decodeNode(d.document)
+	edited, editedErr := decodeNode(d.document, map[*yaml.Node]bool{})
 	if originalErr == nil && editedErr == nil && reflect.DeepEqual(original, edited) {
 		return d.source, nil
 	}
@@ -469,8 +469,8 @@ func mergeNode(target, source *yaml.Node, hint string) {
 }
 
 func mergeScalar(target, source *yaml.Node, hint string) {
-	current, currentErr := decodeNode(target)
-	wanted, wantedErr := decodeNode(source)
+	current, currentErr := decodeNode(target, map[*yaml.Node]bool{})
+	wanted, wantedErr := decodeNode(source, map[*yaml.Node]bool{})
 	if currentErr == nil && wantedErr == nil && equalValue(current, wanted) {
 		return
 	}
