@@ -308,30 +308,34 @@ func TestRenderCustomDeviceSafety(t *testing.T) {
 	}
 }
 
-func TestRenderCustomDeviceStartup(t *testing.T) {
-	output := RenderRobotStartup(renderCustom(t))
+func TestRenderCustomDeviceStart(t *testing.T) {
+	output := RenderRobotSafety(renderCustom(t))
 
-	for _, want := range []string{
-		"inline bool wait_scale(",
-		"inline bool wait_gripper(",
-		"inline bool wait_lamp(",
-		"[&robot]() { return robot.scale_.is_online(); }",
+	if !strings.Contains(output, "inline void Robot::start()") {
+		t.Fatal("robot_safety 生成物缺少 Robot::start")
+	}
+	// 启动等待只认 stop 策略的实例。
+	if !strings.Contains(output, "[this] { return gripper_.is_online(); }") {
+		t.Error("stop 策略的自定义设备应纳入启动等待")
+	}
+	for _, unwanted := range []string{
+		"[this] { return scale_.is_online(); }",
+		"[this] { return lamp_.is_online(); }",
 	} {
-		if !strings.Contains(output, want) {
-			t.Errorf("robot_startup 生成物缺少 %q", want)
-		}
-	}
-
-	// 启动等待只认 stop 策略；自定义设备没有统一的零命令接口，不补零。
-	if !strings.Contains(output, "if (!wait_gripper(robot))") {
-		t.Error("stop 策略的自定义设备应纳入 wait_actuators")
-	}
-	for _, unwanted := range []string{"if (!wait_scale(robot))", "if (!wait_lamp(robot))"} {
 		if strings.Contains(output, unwanted) {
-			t.Errorf("非 stop 策略的自定义设备不应纳入 wait_actuators: %q", unwanted)
+			t.Errorf("非 stop 策略的自定义设备不应纳入启动等待: %q", unwanted)
 		}
 	}
-	if strings.Contains(output, "robot.scale_.send") || strings.Contains(output, "robot.gripper_.command") {
-		t.Error("自定义设备不应生成零命令补偿")
+	// 唤醒只覆盖纳入启动等待的执行器；自定义设备没有统一的零命令接口，不补零。
+	if !strings.Contains(output, "(void)gripper_.revive();") {
+		t.Error("stop 策略的自定义设备应在 wake_all 中唤醒")
+	}
+	if strings.Contains(output, "(void)scale_.revive();") || strings.Contains(output, "(void)lamp_.revive();") {
+		t.Error("非 stop 策略的自定义设备不应唤醒")
+	}
+	for _, unwanted := range []string{"scale_.send(", "gripper_.command", "gripper_.send("} {
+		if strings.Contains(output, unwanted) {
+			t.Errorf("自定义设备不应生成零命令补偿: %q", unwanted)
+		}
 	}
 }

@@ -8,9 +8,9 @@
 #include "robot.hpp"
 
 namespace ega::generated::robot_safety {
-inline constexpr bool master_enable = true;
 inline constexpr std::uint32_t recovery_max_offline_us = 2000000U;
 inline constexpr std::uint16_t restart_drain_cycles = 50U;
+inline constexpr std::uint32_t actuator_wait_ms = 1000U;
 } // namespace ega::generated::robot_safety
 
 namespace ega::app {
@@ -20,6 +20,8 @@ inline void Robot::disable_all()
     wheels_.safe_stop();
     rfid_.safe_stop();
     dm00_.safe_stop();
+    example_scale_.safe_stop();
+    example_gripper_.safe_stop();
 }
 
 // 请求恢复全部执行器：被自身离线策略停着的设备会拒绝开闸。
@@ -28,6 +30,54 @@ inline void Robot::restore_all()
     wheels_.safe_restore();
     rfid_.safe_restore();
     dm00_.safe_restore();
+    example_scale_.safe_restore();
+    example_gripper_.safe_restore();
+}
+
+// 唤醒执行器：需要握手才有反馈的设备在这里准备一次，不改变闸门。
+inline void Robot::wake_all()
+{
+    (void)wheels_.revive();
+    (void)rfid_.revive();
+    (void)dm00_.revive();
+    (void)example_gripper_.revive();
+}
+
+// 给不发命令就不应答的执行器补零，不重复触发 on_stop()。
+inline void Robot::zero_all()
+{
+    (void)wheels_.send(0, 0, 0, 0);
+    (void)rfid_.send(0, 0, 0, 0);
+    (void)dm00_.command_torque(0.0F);
+}
+
+// 启动：关闸 → 唤醒执行器 → 按配置顺序确认执行器在线，超时重启。
+// 返回时闸门仍然关着，是否出力由应用调用 set_output_allowed(true) 决定。
+inline void Robot::start()
+{
+    safety_output();
+    wake_all();
+    service();
+    if (!wait_for([this] { return wheels_.online(); },
+                  ega::generated::robot_safety::actuator_wait_ms))
+    {
+        ega::bsp::system::restart();
+    }
+    if (!wait_for([this] { return rfid_.online(); },
+                  ega::generated::robot_safety::actuator_wait_ms))
+    {
+        ega::bsp::system::restart();
+    }
+    if (!wait_for([this] { return dm00_.is_online(); },
+                  ega::generated::robot_safety::actuator_wait_ms))
+    {
+        ega::bsp::system::restart();
+    }
+    if (!wait_for([this] { return example_gripper_.is_online(); },
+                  ega::generated::robot_safety::actuator_wait_ms))
+    {
+        ega::bsp::system::restart();
+    }
 }
 
 inline bool Robot::safety_update()
@@ -42,16 +92,6 @@ inline bool Robot::safety_update()
         return false;
     }
 
-    if (wheels_.offline_streak_us() >
- ega::generated::robot_safety::recovery_max_offline_us)
-    {
-        return begin_fault();
-    }
-    if (dm00_.offline_streak_us() >
- ega::generated::robot_safety::recovery_max_offline_us)
-    {
-        return begin_fault();
-    }
     return true;
 }
 

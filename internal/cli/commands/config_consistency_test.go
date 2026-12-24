@@ -82,9 +82,9 @@ func TestGenerateCustomIncludesAndWiring(t *testing.T) {
 		t.Fatal(err)
 	}
 	for file, include := range map[string]string{
-		"app/robot.hpp":                         `#include "../out/alpha/fsm_robots_generated.hpp"`,
-		"app/pipeline/init.cpp":                 `#include "../../out/alpha/robot_startup_generated.hpp"`,
-		"out/alpha/robot_startup_generated.hpp": `#include "var_table_generated.hpp"`,
+		"app/robot.hpp":         `#include "../out/alpha/fsm_robots_generated.hpp"`,
+		"app/robot.cpp":         `#include "../out/alpha/var_table_generated.hpp"`,
+		"app/pipeline/init.cpp": `#include "pipeline.hpp"`,
 	} {
 		data, err := os.ReadFile(filepath.Join(root, file))
 		if err != nil || !strings.Contains(string(data), include) {

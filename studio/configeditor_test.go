@@ -211,8 +211,8 @@ func TestSectionFieldsAcrossPreviewAndSave(t *testing.T) {
 	for _, tc := range []struct {
 		target, key, invalid, valid string
 	}{
-		{"car-01", "safety", `{"master_enable":"true","recovery":{"max_offline_ms":0,"drain_cycles":65535}}`,
-			`{"master_enable":true,"recovery":{"max_offline_ms":600000,"drain_cycles":65534}}`},
+		{"car-01", "safety", `{"recovery":{"max_offline_ms":0,"drain_cycles":65535}}`,
+			`{"recovery":{"max_offline_ms":600000,"drain_cycles":65534}}`},
 		{"car-01", "variables", `{"logging":{"id":1,"type":"bool","access":"read_write","min":0,"max":1}}`,
 			`{"logging":{"id":1,"type":"bool","access":"read_write"}}`},
 		{"rig-02", "host", `{"baudrate":0}`, `{"baudrate":921600}`},
@@ -346,7 +346,7 @@ func TestSaveConfigCustomDirectoryDoesNotWriteDefaultIncludes(t *testing.T) {
 	result := saveEdits(t, app, doc, []config.Edit{{Path: []string{"fsm"}, Value: []byte(`["drive"]`)}}, "")
 	warnings := strings.Join(result.Warnings, "\n")
 	if result.Status != "saved" || result.GenerateError != "" || !strings.Contains(result.WiringError, "app/robot.hpp") ||
-		!strings.Contains(warnings, "app/current.cpp") || !strings.Contains(warnings, "app/pipeline/init.cpp") {
+		!strings.Contains(warnings, "app/current.cpp") || !strings.Contains(warnings, "app/tasks/pipeline.cpp") {
 		t.Fatalf("未明确报告接线和脚手架问题：%+v", result)
 	}
 	if _, err := os.Stat(filepath.Join(root, "app", "robot.hpp")); !os.IsNotExist(err) {

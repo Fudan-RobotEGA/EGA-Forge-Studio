@@ -8,13 +8,8 @@ const recovery = computed(() => asMap(safety.value.recovery));
 
 const recoveryFields = [
   { key: "max_offline_ms", label: "最长离线时间 (ms)", min: 1, max: 600000, hint: "默认 2000" },
-  { key: "drain_cycles", label: "恢复等待周期数", min: 1, max: 65534, hint: "默认 5" }
+  { key: "drain_cycles", label: "重启前等待周期数", min: 1, max: 65534, hint: "默认 5" }
 ];
-
-function setMaster(event: Event): void {
-  const raw = (event.target as HTMLSelectElement).value;
-  setOptional(safety.value, "master_enable", raw ? raw === "true" : undefined);
-}
 
 function setNumber(key: string, event: Event): void {
   const raw = (event.target as HTMLInputElement).value;
@@ -42,14 +37,6 @@ const issues = computed(() => {
       <h2>安全与恢复</h2>
     </header>
     <div class="config-grid">
-      <div class="config-field">
-        <label for="safety-enable">启动时允许输出</label>
-        <select id="safety-enable" :value="asString(safety.master_enable)" @change="setMaster">
-          <option value="">使用默认值（关闭）</option>
-          <option value="false">关闭</option>
-          <option value="true">开启</option>
-        </select>
-      </div>
       <div v-for="field in recoveryFields" :key="field.key" class="config-field">
         <label :for="field.key">{{ field.label }}</label>
         <input

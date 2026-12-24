@@ -619,7 +619,8 @@ onBeforeUnmount(() => {
                   <button class="ghost tiny" @click="go('safety')">修改</button>
                 </div>
                 <div class="config-inventory-body">
-                  启动时允许输出 · {{ asMap(store.draft.safety).master_enable === true ? "开启" : "关闭" }}
+                  最长离线时间 · {{ asMap(asMap(store.draft.safety).recovery).max_offline_ms ?? 2000 }} ms · 重启前等待周期数 ·
+                  {{ asMap(asMap(store.draft.safety).recovery).drain_cycles ?? 5 }}
                 </div>
               </div>
 

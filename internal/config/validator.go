@@ -151,12 +151,7 @@ func Validate(config *Config) []Error {
 		if safety == nil {
 			add(&errors, "safety", "必须是对象")
 		} else {
-			checkFields(&errors, safety, "safety", "master_enable", "recovery")
-			if safety.Has("master_enable") {
-				if _, ok := mustGet(safety, "master_enable").(bool); !ok {
-					add(&errors, "safety.master_enable", "必须是布尔值")
-				}
-			}
+			checkFields(&errors, safety, "safety", "recovery")
 			if safety.Has("recovery") {
 				recovery := object(mustGet(safety, "recovery"))
 				if recovery == nil {

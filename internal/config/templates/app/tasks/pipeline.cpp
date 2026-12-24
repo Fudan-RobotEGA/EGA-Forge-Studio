@@ -65,6 +65,10 @@ namespace ega::app::tasks::pipeline
                     ega::app::pipeline::output(ega::app::robot,
                                                 ega::app::context);
                 }
+                else
+                {
+                    ega::app::robot.safety_output();
+                }
 
                 ega::debug::tx_poll_once();
                 ega::debug::buzzer::poll();

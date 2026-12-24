@@ -517,7 +517,9 @@ func RenderVarTableConfig(config *Config) string {
 	return output.String()
 }
 
-// RenderRobotSafety 生成 Robot 的输出许可、离线分级与设备安全动作。
+// RenderRobotSafety 生成 Robot 的启动、输出许可、离线分级与设备安全动作。
+// 启动只有 Robot::start() 一个入口：关闸、唤醒执行器、逐台确认在线（超时重启）。
+// 返回时闸门仍然关着，是否出力由应用调用 set_output_allowed(true) 决定。
 // 决策（safety_update）与动作（safety_output）分开：决策只判断，动作由调用点发起。
 // 安全策略只决定“什么时候停”，各设备自己的 safe_stop/safe_restore/revive 决定“怎么停”。
 // 连续离线时长由设备层统一提供，执行器与传感器口径一致：看门狗判离线后再等阈值。
@@ -535,11 +537,9 @@ func RenderRobotSafety(config *Config) string {
 		"",
 		"namespace ega::generated::robot_safety {",
 	)
-	masterEnable := false
 	maxOfflineMs := int64(2000)
 	drainCycles := int64(5)
 	if safety := object(mustGet(config.Values, "safety")); safety != nil {
-		masterEnable = truthy(mustGet(safety, "master_enable"))
 		if recovery := object(mustGet(safety, "recovery")); recovery != nil {
 			if value, ok := asInt(mustGet(recovery, "max_offline_ms")); ok {
 				maxOfflineMs = value
@@ -549,9 +549,10 @@ func RenderRobotSafety(config *Config) string {
 			}
 		}
 	}
-	output.push("inline constexpr bool master_enable = "+cppBool(masterEnable)+";",
+	output.push(
 		"inline constexpr std::uint32_t recovery_max_offline_us = "+jsNumberText(maxOfflineMs*1000)+"U;",
 		"inline constexpr std::uint16_t restart_drain_cycles = "+jsNumberText(drainCycles)+"U;",
+		"inline constexpr std::uint32_t actuator_wait_ms = 1000U;",
 		"} // namespace ega::generated::robot_safety", "",
 		"namespace ega::app {", "")
 
@@ -559,6 +560,9 @@ func RenderRobotSafety(config *Config) string {
 		member   string
 		policy   string
 		actuator bool
+		startup  bool
+		online   string
+		zero     string
 		streak   string
 	}
 	devices := make([]safetyDevice, 0, 8)
@@ -579,20 +583,33 @@ func RenderRobotSafety(config *Config) string {
 		// 连续离线时长由设备层统一提供：执行器与传感器同一个口径。
 		streak := member + ".offline_streak_us()"
 		actuator := false
+		startup := false
+		online := member + ".is_online()"
+		zero := ""
 		switch deviceType {
 		case "dji_motor_group":
 			actuator = true
+			startup = true
+			online = member + ".online()"
+			zero = "(void)" + member + ".send(0, 0, 0, 0);"
 		case "dm_motor":
 			actuator = true
+			startup = true
+			zero = "(void)" + member + ".command_torque(0.0F);"
 		case "custom":
 			// 自定义设备一律进停机与恢复：底座对传感器也提供 safe_stop/safe_restore，
 			// 执行器角色由用户类的 on_stop() 保证真的发出零命令。
 			actuator = true
+			// 启动等待只纳入 on_offline: stop 的实例，其余策略由应用自行等待。
+			startup = policy == "stop"
 		}
 		devices = append(devices, safetyDevice{
 			member:   member,
 			policy:   policy,
 			actuator: actuator,
+			startup:  startup,
+			online:   online,
+			zero:     zero,
 			streak:   streak,
 		})
 	}
@@ -623,6 +640,57 @@ func RenderRobotSafety(config *Config) string {
 	}
 	if !generated {
 		output.push("    (void)0;")
+	}
+	output.push("}", "")
+
+	// 唤醒执行器：给需要握手才有反馈的设备做一次准备，不改变闸门。
+	output.push("// 唤醒执行器：需要握手才有反馈的设备在这里准备一次，不改变闸门。",
+		"inline void Robot::wake_all()", "{")
+	generated = false
+	for _, device := range devices {
+		if device.startup {
+			output.push("    (void)" + device.member + ".revive();")
+			generated = true
+		}
+	}
+	if !generated {
+		output.push("    (void)0;")
+	}
+	output.push("}", "")
+
+	// 补零：只发给不发命令就不应答的执行器，不重复调用 on_stop()。
+	output.push("// 给不发命令就不应答的执行器补零，不重复触发 on_stop()。",
+		"inline void Robot::zero_all()", "{")
+	generated = false
+	for _, device := range devices {
+		if device.zero != "" {
+			output.push("    " + device.zero)
+			generated = true
+		}
+	}
+	if !generated {
+		output.push("    (void)0;")
+	}
+	output.push("}", "")
+
+	// 启动：关闸 → 唤醒 → 逐台等待执行器在线，超时直接复位。
+	output.push(
+		"// 启动：关闸 → 唤醒执行器 → 按配置顺序确认执行器在线，超时重启。",
+		"// 返回时闸门仍然关着，是否出力由应用调用 set_output_allowed(true) 决定。",
+		"inline void Robot::start()", "{",
+		"    safety_output();",
+		"    wake_all();",
+		"    service();")
+	for _, device := range devices {
+		if !device.startup {
+			continue
+		}
+		output.push(
+			"    if (!wait_for([this] { return "+device.online+"; },",
+			"                  ega::generated::robot_safety::actuator_wait_ms))",
+			"    {",
+			"        ega::bsp::system::restart();",
+			"    }")
 	}
 	output.push("}", "")
 
@@ -665,188 +733,6 @@ func RenderRobotSafety(config *Config) string {
 	return output.String()
 }
 
-// RenderRobotStartup 生成调度器启动后的设备等待与输出使能代码。
-// 执行器由配置决定；传感器等待函数也会生成，但是否调用交给应用 init。
-func RenderRobotStartup(config *Config) string {
-	type startupDevice struct {
-		identifier string
-		member     string
-		online     string
-		actuator   bool
-		zeroTorque string
-	}
-	devices := make([]startupDevice, 0, 8)
-	for _, entry := range config.Devices().Entries() {
-		device := object(entry.Value)
-		if device == nil {
-			continue
-		}
-		identifier := cppIdentifier(entry.Key)
-		member := identifier + "_"
-		deviceType := getString(device, "type")
-		online := "robot." + member + ".is_online()"
-		actuator := false
-		zeroTorque := ""
-		policy := "ignore"
-		if safety := object(mustGet(device, "safety")); safety != nil {
-			if text, ok := asString(mustGet(safety, "on_offline")); ok {
-				policy = text
-			}
-		}
-		switch deviceType {
-		case "bmi088":
-			online = "robot." + member + ".sensor_valid()"
-		case "dji_motor_group":
-			online = "robot." + member + ".online()"
-			actuator = true
-			zeroTorque = "(void)robot." + member + ".send(0, 0, 0, 0);"
-		case "dm_motor":
-			actuator = true
-			zeroTorque = "(void)robot." + member + ".command_torque(0.0F);"
-		case "custom":
-			// 自定义设备没有统一的零命令接口，不补零；配置了 stop 才当作执行器
-			// 纳入启动等待，其余策略由应用自己决定要不要调 wait_<实例名>()。
-			actuator = policy == "stop"
-		}
-		devices = append(devices, startupDevice{
-			identifier: identifier,
-			member:     member,
-			online:     online,
-			actuator:   actuator,
-			zeroTorque: zeroTorque,
-		})
-	}
-
-	output := &lines{}
-	output.push(
-		"// Generated by `ega config generate`; do not edit manually.",
-		"#ifndef EGA_GENERATED_ROBOT_STARTUP_HPP",
-		"#define EGA_GENERATED_ROBOT_STARTUP_HPP",
-		"",
-		`#include <cstdint>`,
-		"",
-		`#include "FreeRTOS.h"`,
-		`#include "task.h"`,
-		"",
-		`#include "bsp/dwt.hpp"`,
-		`#include "bsp/iwdg.hpp"`,
-		`#include "bsp/system.hpp"`,
-		`#include "comm/comm.hpp"`,
-		`#include "debug/buzzer.hpp"`,
-		`#include "debug/debug.hpp"`,
-		generatedSibling(config, "var_table_generated.hpp"),
-		`#include "robot.hpp"`,
-		"",
-		"namespace ega::generated::robot_startup {",
-		"",
-		"using ega::app::Robot;",
-		"",
-		"inline constexpr std::uint32_t default_wait_ms = 1000U;",
-		"",
-	)
-	output.push(
-		"/// 推进接收、设备状态、调试发送和看门狗；只在启动等待期间调用。",
-		"inline void service(Robot& robot)",
-		"{",
-		"    ega::comm::rx_poll();",
-		"    ega::debug::rx_poll_all();",
-		"    ega::generated::var_table::apply();",
-		"    // DM 是一发一收：等待反馈时持续补零命令，避免电机静默。",
-	)
-	for _, device := range devices {
-		if device.zeroTorque != "" {
-			output.push("    " + device.zeroTorque)
-		}
-	}
-	output.push(
-		"    robot.update();",
-		"    ega::debug::tx_poll_once();",
-		"    ega::debug::buzzer::poll();",
-		"    ega::bsp::iwdg::feed();",
-		"    vTaskDelay(pdMS_TO_TICKS(1U));",
-		"}",
-		"",
-	)
-	output.push(
-		"/// 等待单个条件成立；超时返回 false，由调用方决定是否重启。",
-		"template <typename Online>",
-		"inline bool wait_until(Robot& robot, Online online, const std::uint32_t timeout_ms)",
-		"{",
-		"    const std::uint64_t deadline =",
-		"        ega::bsp::dwt::time_us() +",
-		"        static_cast<std::uint64_t>(timeout_ms) * 1000U;",
-		"    while (!online())",
-		"    {",
-		"        if (ega::bsp::dwt::time_us() >= deadline)",
-		"        {",
-		"            return false;",
-		"        }",
-		"        service(robot);",
-		"    }",
-		"    return true;",
-		"}",
-		"",
-	)
-
-	for _, device := range devices {
-		output.push(
-			"/// 等待 "+device.member+" 在线；超时返回 false。",
-			"inline bool wait_"+device.identifier+
-				"(Robot& robot, const std::uint32_t timeout_ms = default_wait_ms)",
-			"{",
-			"    return wait_until(",
-			"        robot,",
-			"        [&robot]() { return "+device.online+"; },",
-			"        timeout_ms);",
-			"}",
-			"",
-		)
-	}
-
-	output.push("/// 依次等待全部执行器；任一台超时都直接复位，不带着缺失的电机启动。",
-		"inline void wait_actuators(Robot& robot)", "{")
-	generated := false
-	for _, device := range devices {
-		if !device.actuator {
-			continue
-		}
-		output.push("    if (!wait_"+device.identifier+"(robot))", "    {",
-			"        ega::bsp::system::restart();", "    }")
-		generated = true
-	}
-	if !generated {
-		output.push("    (void)robot;")
-	}
-	output.push("}", "")
-
-	output.push("/// 等待输出许可打开；没有超时，许可不打开就一直保持停机。",
-		"inline void wait_output_allowed(Robot& robot)", "{",
-		"    while (!robot.output_allowed())", "    {", "        service(robot);", "    }",
-		"}", "")
-
-	output.push("/// 启动准备：关闭全部执行器，把设备与 Context 初始化留给用户代码。",
-		"inline void prepare(Robot& robot)", "{",
-		"    robot.safety_output();",
-		"    service(robot);",
-		"    // 配置为初始允许出力时，启动准备之后立刻恢复执行器闸门；",
-		"    // 否则保持停机，等应用调用 set_output_allowed(true)。",
-		"    if (ega::generated::robot_safety::master_enable)",
-		"    {",
-		"        (void)robot.set_output_allowed(true);",
-		"    }",
-		"}", "")
-
-	output.push("/// 启动收尾：等输出许可，恢复执行器、补零命令，再确认全部执行器在线。",
-		"inline void enable(Robot& robot)", "{",
-		"    if (!robot.output_allowed())", "    {", "        wait_output_allowed(robot);", "    }",
-		"    (void)robot.set_output_allowed(true);",
-		"    service(robot);",
-		"    wait_actuators(robot);",
-		"}", "",
-		"} // namespace ega::generated::robot_startup", "", "#endif", "")
-	return output.String()
-}
-
 // GeneratedDir 返回该目标的生成目录。
 //
 // 生成目录由工具统一维护：OutputFiles 写出来的每一个都是生成物，目录里的其它
@@ -866,7 +752,6 @@ func OutputFiles(config *Config) []GeneratedFile {
 		{Path: filepath.Join(dir, "can_config.hpp"), Contents: RenderCanConfig(config)},
 		{Path: filepath.Join(dir, "device_instances_generated.hpp"), Contents: RenderDeviceConfig(config)},
 		{Path: filepath.Join(dir, "robot_safety_generated.hpp"), Contents: RenderRobotSafety(config)},
-		{Path: filepath.Join(dir, "robot_startup_generated.hpp"), Contents: RenderRobotStartup(config)},
 		{Path: filepath.Join(dir, "device_protocol_generated.hpp"), Contents: RenderDeviceProtocol(config)},
 		{Path: filepath.Join(dir, "debug_config.hpp"), Contents: RenderDebugConfig(config)},
 		{Path: filepath.Join(dir, "var_table_generated.hpp"), Contents: RenderVarTableConfig(config)},

@@ -11,6 +11,8 @@
 #include "device/remote_fsi6x.hpp"
 #include "device/dji_motor.hpp"
 #include "device/dm_motor.hpp"
+#include "custom/example_scale.hpp"
+#include "custom/example_gripper.hpp"
 
 namespace ega::generated::device_config_ega {
 namespace imu {
@@ -44,7 +46,7 @@ namespace wheels {
 inline constexpr auto port = ega::comm::Port::can1;
 inline constexpr const char* type = "dji_motor_group";
 inline constexpr std::uint16_t watchdog_timeout_ms = 200U;
-inline constexpr bool offline_tolerant = false;
+inline constexpr bool offline_tolerant = true;
 inline constexpr std::uint32_t tx_id = 0x200U;
 inline constexpr std::array<std::uint32_t, 4> rx_ids{{0x201U, 0x202U, 0x203U, 0x204U}};
 inline constexpr std::array<bool, 4> reversed{{false, false, false, false}};
@@ -92,12 +94,28 @@ namespace dm00 {
 inline constexpr auto port = ega::comm::Port::can2;
 inline constexpr const char* type = "dm_motor";
 inline constexpr std::uint16_t watchdog_timeout_ms = 500U;
-inline constexpr bool offline_tolerant = false;
+inline constexpr bool offline_tolerant = true;
 inline constexpr std::uint32_t tx_id = 0x1U;
 inline constexpr std::uint32_t rx_id = 0x11U;
 inline constexpr auto model = ega::device::dm_motor::Model::dm4340p;
 inline constexpr auto parameters = ega::device::dm_motor::default_parameters(model);
 } // namespace dm00
+
+namespace example_scale {
+inline constexpr auto port = ega::comm::Port::uart7;
+inline constexpr const char* type = "custom";
+inline constexpr std::uint16_t watchdog_timeout_ms = 200U;
+inline constexpr bool offline_tolerant = true;
+} // namespace example_scale
+
+namespace example_gripper {
+inline constexpr auto port = ega::comm::Port::can3;
+inline constexpr const char* type = "custom";
+inline constexpr std::uint16_t watchdog_timeout_ms = 200U;
+inline constexpr bool offline_tolerant = false;
+inline constexpr std::uint32_t tx_id = 0x500U;
+inline constexpr std::uint32_t rx_id = 0x501U;
+} // namespace example_gripper
 
 } // namespace ega::generated::device_config_ega
 
@@ -113,7 +131,11 @@ inline constexpr auto parameters = ega::device::dm_motor::default_parameters(mod
     ega::device::dji_motor::Group rfid_; \
     bool rfid_updated_{false}; \
     ega::device::dm_motor::Motor dm00_; \
-    bool dm00_updated_{false};
+    bool dm00_updated_{false}; \
+    ega::app::custom::ExampleScale example_scale_; \
+    bool example_scale_updated_{false}; \
+    ega::app::custom::ExampleGripper example_gripper_; \
+    bool example_gripper_updated_{false};
 
 #define EGA_ROBOT_DEVICE_CONSTRUCTOR_INITIALIZERS \
 imu_(ega::generated::device_config_ega::imu::make_config()), \
@@ -121,7 +143,9 @@ referee_(ega::generated::device_config_ega::referee::port, ega::generated::devic
 remote_(ega::generated::device_config_ega::remote::port, ega::generated::device_config_ega::remote::watchdog_timeout_ms), \
 wheels_(ega::generated::device_config_ega::wheels::make_config()), \
 rfid_(ega::generated::device_config_ega::rfid::make_config()), \
-dm00_(ega::generated::device_config_ega::dm00::port, ega::generated::device_config_ega::dm00::tx_id, ega::generated::device_config_ega::dm00::rx_id, ega::generated::device_config_ega::dm00::parameters, ega::device::dm_motor::Direction::normal, ega::generated::device_config_ega::dm00::watchdog_timeout_ms, ega::generated::device_config_ega::dm00::offline_tolerant)
+dm00_(ega::generated::device_config_ega::dm00::port, ega::generated::device_config_ega::dm00::tx_id, ega::generated::device_config_ega::dm00::rx_id, ega::generated::device_config_ega::dm00::parameters, ega::device::dm_motor::Direction::normal, ega::generated::device_config_ega::dm00::watchdog_timeout_ms, ega::generated::device_config_ega::dm00::offline_tolerant), \
+example_scale_(ega::generated::device_config_ega::example_scale::port, ega::generated::device_config_ega::example_scale::watchdog_timeout_ms, ega::generated::device_config_ega::example_scale::offline_tolerant), \
+example_gripper_(ega::generated::device_config_ega::example_gripper::port, ega::generated::device_config_ega::example_gripper::tx_id, ega::generated::device_config_ega::example_gripper::rx_id, ega::generated::device_config_ega::example_gripper::watchdog_timeout_ms, ega::generated::device_config_ega::example_gripper::offline_tolerant)
 
 #define EGA_ROBOT_DEVICE_INIT \
     imu_.init(); \
@@ -129,7 +153,9 @@ dm00_(ega::generated::device_config_ega::dm00::port, ega::generated::device_conf
     remote_.init(); \
     wheels_.init(); \
     rfid_.init(); \
-    dm00_.init();
+    dm00_.init(); \
+    example_scale_.init(); \
+    example_gripper_.init();
 
 #define EGA_ROBOT_DEVICE_UPDATE \
     imu_updated_ = imu_.update(); \
@@ -137,7 +163,9 @@ dm00_(ega::generated::device_config_ega::dm00::port, ega::generated::device_conf
     remote_updated_ = remote_.update(); \
     wheels_updated_ = wheels_.update(); \
     rfid_updated_ = rfid_.update(); \
-    dm00_updated_ = dm00_.update();
+    dm00_updated_ = dm00_.update(); \
+    example_scale_updated_ = example_scale_.update(); \
+    example_gripper_updated_ = example_gripper_.update();
 
 #define EGA_ROBOT_DEVICE_TICK \
     imu_.tick(); \
@@ -145,6 +173,8 @@ dm00_(ega::generated::device_config_ega::dm00::port, ega::generated::device_conf
     remote_.tick(); \
     wheels_.tick(); \
     rfid_.tick(); \
-    dm00_.tick();
+    dm00_.tick(); \
+    example_scale_.tick(); \
+    example_gripper_.tick();
 
 #endif
