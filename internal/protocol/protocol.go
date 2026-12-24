@@ -66,11 +66,11 @@ type Frame struct {
 	Payload   []byte
 }
 
-// CRC16 计算 EGA Debug 帧的校验和。
-func CRC16(data []byte) uint16 {
-	crc := uint16(0xffff)
-	for _, value := range data {
-		crc ^= uint16(value)
+// crc16Table 是反射多项式 0x8408 的查表，按字节驱动 CRC16。
+var crc16Table = func() [256]uint16 {
+	var table [256]uint16
+	for index := range table {
+		crc := uint16(index)
 		for bit := 0; bit < 8; bit++ {
 			if crc&1 != 0 {
 				crc = (crc >> 1) ^ 0x8408
@@ -78,6 +78,16 @@ func CRC16(data []byte) uint16 {
 				crc >>= 1
 			}
 		}
+		table[index] = crc
+	}
+	return table
+}()
+
+// CRC16 计算 EGA Debug 帧的校验和。
+func CRC16(data []byte) uint16 {
+	crc := uint16(0xffff)
+	for _, value := range data {
+		crc = (crc >> 8) ^ crc16Table[byte(crc)^value]
 	}
 	return crc
 }
