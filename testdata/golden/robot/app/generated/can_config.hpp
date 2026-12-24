@@ -9,7 +9,7 @@
 namespace ega::generated::can_config {
 inline constexpr std::size_t filter_capacity = 6U;
 inline constexpr std::array<std::uint32_t, filter_capacity> can1_rx_ids{{0x201U, 0x202U, 0x203U, 0x204U, 0x0U, 0x0U}};
-inline constexpr std::array<std::uint32_t, filter_capacity> can2_rx_ids{{0x205U, 0x11U, 0x0U, 0x0U, 0x0U, 0x0U}};
+inline constexpr std::array<std::uint32_t, filter_capacity> can2_rx_ids{{0x11U, 0x0U, 0x0U, 0x0U, 0x0U, 0x0U}};
 inline constexpr std::array<std::uint32_t, filter_capacity> can3_rx_ids{{0x501U, 0x0U, 0x0U, 0x0U, 0x0U, 0x0U}};
 
 } // namespace ega::generated::can_config

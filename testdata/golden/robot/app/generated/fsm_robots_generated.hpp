@@ -2,18 +2,18 @@
 #ifndef EGA_GENERATED_FSM_ROBOTS_GENERATED_HPP
 #define EGA_GENERATED_FSM_ROBOTS_GENERATED_HPP
 
-#include "fsm_chassis_generated.hpp"
-#include "fsm_gimbal_generated.hpp"
+#include "fsm_example_chassis_generated.hpp"
+#include "fsm_example_gimbal_generated.hpp"
 
-#include "fsm/chassis_actions.hpp"
-#include "fsm/gimbal_actions.hpp"
+#include "fsm/example_chassis_actions.hpp"
+#include "fsm/example_gimbal_actions.hpp"
 
 /// 应用侧要提供的状态机成员：每个状态机的活状态与它的动作类。
 #define EGA_ROBOT_FSM_MEMBERS \
-    ega::generated::fsm::chassis::Machine chassis_fsm_{}; \
-    ega::app::fsm::chassis::Actions chassis_actions_{}; \
-    ega::generated::fsm::gimbal::Machine gimbal_fsm_{}; \
-    ega::app::fsm::gimbal::Actions gimbal_actions_{};
+    ega::generated::fsm::example_chassis::Machine example_chassis_fsm_{}; \
+    ega::app::fsm::example_chassis::Actions example_chassis_actions_{}; \
+    ega::generated::fsm::example_gimbal::Machine example_gimbal_fsm_{}; \
+    ega::app::fsm::example_gimbal::Actions example_gimbal_actions_{};
 
 namespace ega::generated::fsm
 {
@@ -22,8 +22,8 @@ namespace ega::generated::fsm
     template <typename App>
     inline void step(App& robot, auto& context, const float dt_seconds)
     {
-        robot.chassis_fsm_.step(robot.chassis_actions_, context, dt_seconds);
-        robot.gimbal_fsm_.step(robot.gimbal_actions_, context, dt_seconds);
+        robot.example_chassis_fsm_.step(robot.example_chassis_actions_, context, dt_seconds);
+        robot.example_gimbal_fsm_.step(robot.example_gimbal_actions_, context, dt_seconds);
     }
 } // namespace ega::generated::fsm
 

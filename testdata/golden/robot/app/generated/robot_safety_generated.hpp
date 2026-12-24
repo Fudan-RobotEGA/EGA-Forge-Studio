@@ -17,9 +17,8 @@ namespace ega::app {
 
 inline void Robot::disable_all()
 {
-    wheels_.safe_stop();
-    rfid_.safe_stop();
-    dm00_.safe_stop();
+    example_wheels_.safe_stop();
+    example_dm_.safe_stop();
     example_scale_.safe_stop();
     example_gripper_.safe_stop();
 }
@@ -27,9 +26,8 @@ inline void Robot::disable_all()
 // 请求恢复全部执行器：被自身离线策略停着的设备会拒绝开闸。
 inline void Robot::restore_all()
 {
-    wheels_.safe_restore();
-    rfid_.safe_restore();
-    dm00_.safe_restore();
+    example_wheels_.safe_restore();
+    example_dm_.safe_restore();
     example_scale_.safe_restore();
     example_gripper_.safe_restore();
 }
@@ -37,18 +35,16 @@ inline void Robot::restore_all()
 // 唤醒执行器：需要握手才有反馈的设备在这里准备一次，不改变闸门。
 inline void Robot::wake_all()
 {
-    (void)wheels_.revive();
-    (void)rfid_.revive();
-    (void)dm00_.revive();
+    (void)example_wheels_.revive();
+    (void)example_dm_.revive();
     (void)example_gripper_.revive();
 }
 
 // 给不发命令就不应答的执行器补零，不重复触发 on_stop()。
 inline void Robot::zero_all()
 {
-    (void)wheels_.send(0, 0, 0, 0);
-    (void)rfid_.send(0, 0, 0, 0);
-    (void)dm00_.command_torque(0.0F);
+    (void)example_wheels_.send(0, 0, 0, 0);
+    (void)example_dm_.command_torque(0.0F);
 }
 
 // 启动：关闸 → 唤醒执行器 → 按配置顺序确认执行器在线，超时重启。
@@ -58,17 +54,12 @@ inline void Robot::start()
     safety_output();
     wake_all();
     service();
-    if (!wait_for([this] { return wheels_.online(); },
+    if (!wait_for([this] { return example_wheels_.online(); },
                   ega::generated::robot_safety::actuator_wait_ms))
     {
         ega::bsp::system::restart();
     }
-    if (!wait_for([this] { return rfid_.online(); },
-                  ega::generated::robot_safety::actuator_wait_ms))
-    {
-        ega::bsp::system::restart();
-    }
-    if (!wait_for([this] { return dm00_.is_online(); },
+    if (!wait_for([this] { return example_dm_.is_online(); },
                   ega::generated::robot_safety::actuator_wait_ms))
     {
         ega::bsp::system::restart();

@@ -23,11 +23,6 @@ inline constexpr std::uint8_t log_warn = 0x03U;
 inline constexpr std::uint8_t log_error = 0x04U;
 inline constexpr std::uint8_t vartable_request = 0xf0U;
 inline constexpr std::uint8_t vartable_reply = 0xf1U;
-inline constexpr std::uint8_t test_hello = 0xe0U;
-inline constexpr std::uint8_t test_start = 0xe1U;
-inline constexpr std::uint8_t test_abort = 0xe2U;
-inline constexpr std::uint8_t test_begin = 0xe3U;
-inline constexpr std::uint8_t test_result = 0xe4U;
 inline constexpr std::uint8_t telemetry = 0x70U;
 inline constexpr std::uint8_t raw_debug = 0x71U;
 } // namespace messages
