@@ -28,7 +28,6 @@
 /.vscode/
 /.zed/
 /.cache/
-/bench/runs/
 .env
 .env.*
 !.env.example

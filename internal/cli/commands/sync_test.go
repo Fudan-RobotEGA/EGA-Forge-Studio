@@ -93,7 +93,6 @@ exclude = %s
 default = "robot"
 
 [targets.robot]
-variant = "competition"
 config = "config/targets/robot.yaml"
 generated_dir = "app/generated/"
 preset = "arm-release"
