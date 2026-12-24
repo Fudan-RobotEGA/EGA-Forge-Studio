@@ -204,10 +204,10 @@ func TestOutputSafetyAndIncludes(t *testing.T) {
 		expect(t, r, "generated.skipped", "hero", Skip)
 		expect(t, r, "generated.stale", "hero", "")
 	}
+	put(t, root, config.ManifestFileName, manifest)
 	put(t, root, "_egadapter/entry.cpp", `#include "app/custom/can_config.hpp"`)
 	expect(t, Inspect(Options{Root: root}), "target.generated_dir_invalid", "hero", "")
 	// 生成目录中意外放了 .md 文件时，不应直接报目录非法 Error，而应交给 generated.stale 提示。
-	put(t, root, config.ManifestFileName, manifest)
 	put(t, root, "app/generated/README.md", "note")
 	r := Inspect(Options{Root: root})
 	expect(t, r, "target.generated_dir_invalid", "hero", "")
