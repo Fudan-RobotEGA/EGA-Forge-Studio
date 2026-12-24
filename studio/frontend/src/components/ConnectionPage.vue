@@ -17,10 +17,7 @@ import {
 } from "../studio";
 
 const flagLabels: { key: string; label: string }[] = [
-  { key: "enabled", label: "Debug" },
-  { key: "log", label: "日志" },
-  { key: "telemetry", label: "遥测" },
-  { key: "vartable", label: "VarTable" }
+  { key: "enabled", label: "Debug" }
 ];
 
 const diagnostics = computed(() => [

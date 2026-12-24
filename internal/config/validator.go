@@ -253,7 +253,7 @@ func Validate(config *Config) []Error {
 	if values.Has("debug") && object(mustGet(values, "debug")) == nil {
 		add(&errors, "debug", "必须是对象")
 	}
-	checkFields(&errors, debug, "debug", "enabled", "port", "log", "telemetry", "vartable", "messages", "telemetry_fields")
+	checkFields(&errors, debug, "debug", "enabled", "port", "messages", "telemetry_fields")
 	if debug != nil && debug.Has("port") {
 		port, _ := asString(mustGet(debug, "port"))
 		if _, ok := UartPorts[port]; !ok {

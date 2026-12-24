@@ -301,17 +301,9 @@ func (a *App) demoLoop(cfg *config.Config, stop, done chan struct{}) {
 			Status: a.status(),
 		})
 
-		// 每 5 帧（10 Hz）补一条 FireWater 数值日志，用来验证日志→曲线的解析通道。
+		// 每 5 帧（10 Hz）补一条文本日志，用来验证日志列表显示。
 		if tick%5 == 0 {
-			// ch0 是 1 Hz 方波，专门用来对比「阶梯 / 直线」两种连线方式的差别。
-			square := 0.0
-			if int(elapsed*2)%2 == 0 {
-				square = 1.0
-			}
-			text := fmt.Sprintf("attitude: %.3f, %.3f, %.3f",
-				square,
-				math.Cos(elapsed*2*math.Pi*0.25),
-				math.Sin(elapsed*2*math.Pi*0.6))
+			text := fmt.Sprintf("demo tick %d", tick)
 			a.emit(session.Event{
 				Kind: "frame",
 				Frame: &session.Frame{

@@ -224,9 +224,6 @@ const isOn = asBoolean;
     <template v-if="selected === 'flags'">
       <div class="form-row">
         <label class="inline"><input type="checkbox" :checked="isOn(debug.enabled)" @change="setFlag('enabled', ($event.target as HTMLInputElement).checked)" />启用 Debug</label>
-        <label class="inline"><input type="checkbox" :checked="isOn(debug.log)" @change="setFlag('log', ($event.target as HTMLInputElement).checked)" />日志</label>
-        <label class="inline"><input type="checkbox" :checked="isOn(debug.telemetry)" @change="setFlag('telemetry', ($event.target as HTMLInputElement).checked)" />遥测</label>
-        <label class="inline"><input type="checkbox" :checked="isOn(debug.vartable)" @change="setFlag('vartable', ($event.target as HTMLInputElement).checked)" />VarTable</label>
       </div>
       <div class="config-grid" style="margin-top: 10px">
         <div class="config-field">

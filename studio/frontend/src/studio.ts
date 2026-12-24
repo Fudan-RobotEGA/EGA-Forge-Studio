@@ -37,7 +37,7 @@ export interface Sample {
   t: number;
   v: Record<string, number>;
   // hit 记录这条采样里「真正测到」的通道。v 是前值保持后的快照，
-  // 直线模式必须靠 hit 区分真实采样点，否则 FireWater 通道只有阶梯没有斜线。
+  // 直线模式必须靠 hit 区分真实采样点，否则前值保持的旧值会让非本帧通道也连出线段。
   hit: string[];
 }
 
@@ -194,7 +194,7 @@ export const messages = ref<LogEntry[]>([]);
 export const variables = ref<VariableEntry[]>([]);
 export const channels = ref<string[]>([]);
 export const channelColors = ref<Record<string, string>>({});
-// configuredChannels 是配置声明的遥测字段；channels 还会收进运行时发现的 FireWater
+// configuredChannels 是配置声明的遥测字段；channels 还会收进运行时发现的原始字节
 // 通道。切换数据源时只保留配置字段，否则演示/设备留下的通道会一直挂在按钮区。
 let configuredChannels: string[] = [];
 
@@ -357,28 +357,6 @@ function pushTelemetry(frame: FrameView): void {
   appendSample(frame.timeUs, frame.hostTimeMs, valuesByName);
 }
 
-// FireWater 数值行：`分组: 1.0, 2.0` 形式的日志会被解析成曲线通道。
-const FIREWATER_PATTERN = /^\s*([^:]+?)\s*:\s*(.+?)\s*$/;
-const MAX_FIREWATER_CHANNELS = 8;
-
-export function parseFireWater(text: string): { group: string; values: number[] } | null {
-  const match = FIREWATER_PATTERN.exec(text);
-  if (!match) return null;
-  const group = (match[1] ?? "").trim();
-  if (group === "" || group.length > 32) return null;
-  const parts = (match[2] ?? "").split(",");
-  if (parts.length === 0 || parts.length > MAX_FIREWATER_CHANNELS) return null;
-  const values: number[] = [];
-  for (const part of parts) {
-    const trimmed = part.trim();
-    if (trimmed === "") return null;
-    const value = Number(trimmed);
-    if (!Number.isFinite(value)) return null;
-    values.push(value);
-  }
-  return { group, values };
-}
-
 function registerChannels(keys: string[]): void {
   const known = channels.value;
   const missing = keys.filter((key) => !known.includes(key));
@@ -470,19 +448,9 @@ watch(
   { flush: "sync" }
 );
 
-function pushFireWater(timeUs: number, hostTimeMs: number, parsed: { group: string; values: number[] }): void {
-  const keys = parsed.values.map((_, index) => `${parsed.group}/ch${index}`);
-  registerChannels(keys);
-  const valuesByName: Record<string, number> = {};
-  keys.forEach((key, index) => {
-    valuesByName[key] = parsed.values[index]!;
-  });
-  appendSample(timeUs, hostTimeMs, valuesByName);
-}
-
-/** 通道显示名：FireWater 的 `/ch0` 显示成 `.ch0`。 */
+/** 通道显示名。 */
 export function channelLabel(key: string): string {
-  return key.replace("/", ".");
+  return key;
 }
 
 let lastStatusAt = 0;
@@ -523,11 +491,6 @@ function applyFrame(frame: FrameView): void {
     return;
   }
   pushMessage(frame);
-  if (frame.decoded.kind === "log") {
-    const parsed = parseFireWater(frame.decoded.text ?? "");
-    if (parsed) pushFireWater(frame.timeUs, frame.hostTimeMs, parsed);
-    return;
-  }
   if (frame.decoded.kind === "raw" && chartView.rawBytes) pushRawBytes(frame);
 }
 

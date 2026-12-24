@@ -3,9 +3,6 @@
 #define EGA_GENERATED_DEBUG_CONFIG_ROBOT_HPP
 
 #define EGA_DEBUG_ENABLE 1
-#define EGA_DEBUG_LOG_ENABLE 1
-#define EGA_DEBUG_TELEMETRY_ENABLE 1
-#define EGA_DEBUG_VARTABLE_ENABLE 1
 
 #include <cstdint>
 #include "comm/comm.hpp"
@@ -13,9 +10,6 @@
 namespace ega::generated::debug_config {
 inline constexpr bool enabled = true;
 inline constexpr auto port = ega::comm::Port::uart1;
-inline constexpr bool log = true;
-inline constexpr bool telemetry = true;
-inline constexpr bool vartable = true;
 namespace messages {
 inline constexpr std::uint8_t log_debug = 0x01U;
 inline constexpr std::uint8_t log_info = 0x02U;

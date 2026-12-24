@@ -362,7 +362,7 @@ function buildChart(): void {
       stroke: colorOf(name),
       width: 1.6,
       points: { show: false },
-      // 直线模式下 FireWater 通道只在真正测到的采样点上有值，中间留空，
+      // 直线模式下只在真正测到的采样点上有值，中间留空，
       // 由 spanGaps 做两点间线性插值，这才和「阶梯」有本质区别。
       spanGaps: linear,
       value: (_u, raw) => (raw === null || raw === undefined ? "—" : formatValue(raw))
@@ -510,7 +510,7 @@ function updateChart(): void {
     const slot = hold ? index * 2 : index;
     xs[slot] = sample.t;
     if (!hold) {
-      // 直线模式只用真正测到的点：前值保持的旧值会让 FireWater 通道退化成阶梯。
+      // 直线模式只用真正测到的点：前值保持的旧值会让非本帧通道退化成阶梯。
       selectedNames.forEach((name, column) => {
         columns[column]![slot] = sample.hit.includes(name) ? (sample.v[name] ?? NaN) : NaN;
       });
@@ -585,7 +585,7 @@ watch(sampleVersion, () => {
 });
 
 watch(channels, async (list) => {
-  // 重新加载配置/切换数据源后通道集合会变（FireWater 通道消失、遥测字段改名），
+  // 重新加载配置/切换数据源后通道集合会变（原始字节通道消失、遥测字段改名），
   // 保留已选通道里仍然存在的部分，避免按旧通道建出全是 NaN 的序列。
   const previous = chartView.selected;
   const kept = previous.filter((name) => list.includes(name));

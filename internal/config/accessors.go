@@ -123,14 +123,11 @@ func (c *Config) DebugMessages() []DebugMessageEntry {
 	return entries
 }
 
-// DebugEnabledFlags 返回 debug 的四个开关。
+// DebugEnabledFlags 返回 debug 的总开关。
 func (c *Config) DebugEnabledFlags() map[string]bool {
 	debug := c.Debug()
 	return map[string]bool{
-		"enabled":   truthy(mustGet(debug, "enabled")),
-		"log":       truthy(mustGet(debug, "log")),
-		"telemetry": truthy(mustGet(debug, "telemetry")),
-		"vartable":  truthy(mustGet(debug, "vartable")),
+		"enabled": truthy(mustGet(debug, "enabled")),
 	}
 }
 
