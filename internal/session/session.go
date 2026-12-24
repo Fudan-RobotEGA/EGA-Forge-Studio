@@ -80,6 +80,7 @@ type VarRead struct {
 type waiter struct {
 	variableID uint8
 	frames     chan protocol.Frame
+	done       chan struct{}
 }
 
 // Session 持有单个串口会话。
@@ -173,7 +174,7 @@ func (s *Session) Disconnect() error {
 	s.mu.Unlock()
 
 	if currentWaiter != nil {
-		close(currentWaiter.frames)
+		close(currentWaiter.done)
 	}
 	if link == nil {
 		return nil
@@ -215,7 +216,11 @@ func (s *Session) ReadVariable(variableID uint8, timeout time.Duration) (VarRead
 		return VarRead{}, err
 	}
 
-	wait := &waiter{variableID: variableID, frames: make(chan protocol.Frame, 1)}
+	wait := &waiter{
+		variableID: variableID,
+		frames:     make(chan protocol.Frame, 1),
+		done:       make(chan struct{}),
+	}
 	s.mu.Lock()
 	if s.waiter != nil {
 		s.mu.Unlock()
@@ -237,10 +242,7 @@ func (s *Session) ReadVariable(variableID uint8, timeout time.Duration) (VarRead
 	timer := time.NewTimer(timeout)
 	defer timer.Stop()
 	select {
-	case frame, open := <-wait.frames:
-		if !open {
-			return VarRead{}, errors.New("串口已断开")
-		}
+	case frame := <-wait.frames:
 		reply, err := protocol.DecodeVarReply(frame, replyID)
 		if err != nil {
 			return VarRead{}, err
@@ -252,6 +254,8 @@ func (s *Session) ReadVariable(variableID uint8, timeout time.Duration) (VarRead
 			Value:      normalizeValue(reply.Value),
 			TimeUS:     reply.TimeUS,
 		}, nil
+	case <-wait.done:
+		return VarRead{}, errors.New("串口已断开")
 	case <-timer.C:
 		return VarRead{}, errors.New("等待设备变量回复超时")
 	case <-link.Done():
@@ -304,33 +308,44 @@ func (s *Session) dispatchLoop(link *transport.Serial, done chan struct{}) {
 		case frame := <-link.Frames():
 			s.handleFrame(frame)
 		case err := <-link.Errors():
-			s.mu.Lock()
-			wait := s.waiter
-			s.waiter = nil
-			s.mu.Unlock()
-			if wait != nil {
-				close(wait.frames)
-			}
+			s.closeWaiter()
 			s.emit(Event{Kind: "error", Message: err.Error(), Status: s.Status()})
 			return
 		case <-link.Done():
+			s.closeWaiter()
+			select {
+			case err := <-link.Errors():
+				s.emit(Event{Kind: "error", Message: err.Error(), Status: s.Status()})
+			default:
+			}
 			return
 		}
+	}
+}
+
+func (s *Session) closeWaiter() {
+	s.mu.Lock()
+	wait := s.waiter
+	s.waiter = nil
+	s.mu.Unlock()
+	if wait != nil {
+		close(wait.done)
 	}
 }
 
 func (s *Session) handleFrame(frame protocol.Frame) {
 	s.mu.Lock()
 	cfg := s.cfg
-	wait := s.waiter
 	replyID, _ := cfg.DebugMessageID("vartable_reply")
+	var matched *waiter
+	if s.waiter != nil && frame.MessageID == replyID && len(frame.Payload) >= 3 && frame.Payload[2] == s.waiter.variableID {
+		matched = s.waiter
+		s.waiter = nil
+	}
 	s.mu.Unlock()
 
-	if wait != nil && frame.MessageID == replyID && len(frame.Payload) >= 3 && frame.Payload[2] == wait.variableID {
-		s.mu.Lock()
-		s.waiter = nil
-		s.mu.Unlock()
-		wait.frames <- frame
+	if matched != nil {
+		matched.frames <- frame
 	}
 
 	event := Event{

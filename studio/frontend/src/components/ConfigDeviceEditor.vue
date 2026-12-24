@@ -119,8 +119,20 @@ function onTypeChange(event: Event): void {
   setField("type", type);
   const next = deviceInfo(type);
   const allowed = portsFor(next);
-  if (allowed.length > 0 && !allowed.includes(asString(device.value.port))) setField("port", allowed[0]!);
-  if (next.models.length > 0 && !next.models.includes(asString(device.value.model))) setField("model", next.models[0]!);
+  if (allowed.length === 0) {
+    delete device.value.port;
+  } else if (!allowed.includes(asString(device.value.port))) {
+    setField("port", allowed[0]!);
+  }
+  if (next.models.length === 0) {
+    delete device.value.model;
+  } else if (!next.models.includes(asString(device.value.model))) {
+    setField("model", next.models[0]!);
+  }
+  if (next.type !== "bmi088") {
+    delete device.value.mount;
+    delete device.value.vqf;
+  }
   if (next.rxIds && !device.value.rx_ids) {
     setField("rx_ids", [0x201, 0x202, 0x203, 0x204]);
     setField("reversed", [false, false, false, false]);
@@ -223,11 +235,27 @@ function onRxId(index: number, event: Event): void {
   input.value = hexLabel(value);
 }
 
+function paddedReversed(length: number): boolean[] {
+  return Array.from({ length }, (_, idx) => asBoolean(reversed.value[idx]));
+}
+
+function paddedRatios(length: number): number[] {
+  return Array.from({ length }, (_, idx) => {
+    const val = ratios.value[idx];
+    return typeof val === "number" && Number.isFinite(val) ? val : 0;
+  });
+}
+
 function addRxId(): void {
   if (rxIds.value.length >= 4) return;
+  const count = rxIds.value.length;
   device.value.rx_ids = [...rxIds.value, 0];
-  device.value.reversed = [...reversed.value, false];
-  device.value.reduction_ratio = [...ratios.value, 0];
+  if (device.value.reversed !== undefined) {
+    device.value.reversed = [...paddedReversed(count), false];
+  }
+  if (device.value.reduction_ratio !== undefined) {
+    device.value.reduction_ratio = [...paddedRatios(count), 0];
+  }
 }
 
 /// 槽位号即物理槽位，删除中间一路会让后面的电机整体前移，因此只置零禁用。
@@ -238,7 +266,7 @@ function disableRxId(index: number): void {
 }
 
 function onReversed(index: number, event: Event): void {
-  const next = [...reversed.value];
+  const next = paddedReversed(rxIds.value.length);
   next[index] = (event.target as HTMLInputElement).checked;
   device.value.reversed = next;
 }
@@ -251,7 +279,7 @@ function ratioText(index: number): string {
 function onRatio(index: number, event: Event): void {
   const value = Number((event.target as HTMLInputElement).value);
   if (!Number.isFinite(value)) return;
-  const next = [...ratios.value];
+  const next = paddedRatios(rxIds.value.length);
   next[index] = value;
   device.value.reduction_ratio = next;
 }

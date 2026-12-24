@@ -111,7 +111,8 @@ function Invoke-Download([string]$Url, [string]$Destination) {
     $progressPref = $ProgressPreference
     $ProgressPreference = "SilentlyContinue"
     try {
-        Invoke-WebRequest -Uri $Url -OutFile $Destination -Headers (Get-RequestHeaders) -UseBasicParsing
+        # Download public release assets anonymously without Authorization header to avoid leaking tokens on redirect or failing presigned storage URLs.
+        Invoke-WebRequest -Uri $Url -OutFile $Destination -Headers @{ "User-Agent" = "ega-installer" } -UseBasicParsing
     } catch {
         Remove-Item -LiteralPath $Destination -Force -ErrorAction SilentlyContinue
         Fail "Download failed ($Url): $($_.Exception.Message)"

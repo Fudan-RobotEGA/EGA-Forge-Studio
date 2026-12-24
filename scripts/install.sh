@@ -109,23 +109,13 @@ detect_asset() {
 download_file() {
     url="$1"
     dest="$2"
-    token="${GH_TOKEN:-${GITHUB_TOKEN:-}}"
+    # 公开 Release 资产匿名下载，不附带 Authorization 头，避免跨源重定向泄露令牌或被对象存储拒绝。
     if command -v curl >/dev/null 2>&1; then
-        if [ -n "$token" ]; then
-            curl -fsSL -H "User-Agent: ega-installer" -H "Authorization: Bearer $token" -o "$dest" "$url" \
-                || die "Download failed: $url"
-        else
-            curl -fsSL -H "User-Agent: ega-installer" -o "$dest" "$url" \
-                || die "Download failed: $url"
-        fi
+        curl -fsSL -H "User-Agent: ega-installer" -o "$dest" "$url" \
+            || die "Download failed: $url"
     elif command -v wget >/dev/null 2>&1; then
-        if [ -n "$token" ]; then
-            wget -qO "$dest" --header="User-Agent: ega-installer" --header="Authorization: Bearer $token" "$url" \
-                || die "Download failed: $url"
-        else
-            wget -qO "$dest" --header="User-Agent: ega-installer" "$url" \
-                || die "Download failed: $url"
-        fi
+        wget -qO "$dest" --header="User-Agent: ega-installer" "$url" \
+            || die "Download failed: $url"
     else
         die "Neither curl nor wget found; please install one first"
     fi

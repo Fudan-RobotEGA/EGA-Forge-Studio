@@ -68,7 +68,7 @@ let stopCloseListener: (() => void) | undefined;
 
 function pageDisabled(page: Page): boolean {
   if (page === "diagnostics") return false;
-  if (page === "config" || page === "connection") return !project.value.targets.length;
+  if (page === "config" || page === "connection" || page === "fsm") return !project.value.targets.length;
   return !project.value.debugTarget;
 }
 

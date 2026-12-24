@@ -265,10 +265,16 @@ func encodeVarValue(variableType VarType, value any) ([4]byte, error) {
 		if err != nil {
 			return out, err
 		}
+		if err := checkSignedRange(variableType, number); err != nil {
+			return out, err
+		}
 		binary.LittleEndian.PutUint32(out[:], uint32(int32(number)))
 	case TypeUint8, TypeUint16, TypeUint32:
 		number, err := toUint64(value)
 		if err != nil {
+			return out, err
+		}
+		if err := checkUnsignedRange(variableType, number); err != nil {
 			return out, err
 		}
 		binary.LittleEndian.PutUint32(out[:], uint32(number))
@@ -277,7 +283,14 @@ func encodeVarValue(variableType VarType, value any) ([4]byte, error) {
 		if err != nil {
 			return out, err
 		}
-		binary.LittleEndian.PutUint32(out[:], math.Float32bits(float32(number)))
+		if math.IsNaN(number) || math.IsInf(number, 0) {
+			return out, errors.New("float32 变量值必须是有限数值")
+		}
+		f32 := float32(number)
+		if math.IsNaN(float64(f32)) || math.IsInf(float64(f32), 0) {
+			return out, errors.New("float32 变量值超出范围")
+		}
+		binary.LittleEndian.PutUint32(out[:], math.Float32bits(f32))
 	default:
 		return out, fmt.Errorf("unsupported variable type: %d", variableType)
 	}
@@ -292,14 +305,64 @@ func ParseVarValue(variableType VarType, raw string) (any, error) {
 		return strconv.ParseBool(trimmed)
 	case TypeFloat32:
 		value, err := strconv.ParseFloat(trimmed, 32)
-		return float32(value), err
-	case TypeInt8, TypeInt16, TypeInt32:
+		if err != nil {
+			return nil, err
+		}
+		if math.IsNaN(value) || math.IsInf(value, 0) {
+			return nil, errors.New("float32 变量值必须是有限数值")
+		}
+		return float32(value), nil
+	case TypeInt8:
+		return strconv.ParseInt(trimmed, 10, 8)
+	case TypeInt16:
+		return strconv.ParseInt(trimmed, 10, 16)
+	case TypeInt32:
 		return strconv.ParseInt(trimmed, 10, 32)
-	case TypeUint8, TypeUint16, TypeUint32:
+	case TypeUint8:
+		return strconv.ParseUint(trimmed, 10, 8)
+	case TypeUint16:
+		return strconv.ParseUint(trimmed, 10, 16)
+	case TypeUint32:
 		return strconv.ParseUint(trimmed, 10, 32)
 	default:
 		return nil, errors.New("不支持的变量类型")
 	}
+}
+
+func checkSignedRange(variableType VarType, value int64) error {
+	switch variableType {
+	case TypeInt8:
+		if value < math.MinInt8 || value > math.MaxInt8 {
+			return fmt.Errorf("int8 变量值超出范围: %d", value)
+		}
+	case TypeInt16:
+		if value < math.MinInt16 || value > math.MaxInt16 {
+			return fmt.Errorf("int16 变量值超出范围: %d", value)
+		}
+	case TypeInt32:
+		if value < math.MinInt32 || value > math.MaxInt32 {
+			return fmt.Errorf("int32 变量值超出范围: %d", value)
+		}
+	}
+	return nil
+}
+
+func checkUnsignedRange(variableType VarType, value uint64) error {
+	switch variableType {
+	case TypeUint8:
+		if value > math.MaxUint8 {
+			return fmt.Errorf("uint8 变量值超出范围: %d", value)
+		}
+	case TypeUint16:
+		if value > math.MaxUint16 {
+			return fmt.Errorf("uint16 变量值超出范围: %d", value)
+		}
+	case TypeUint32:
+		if value > math.MaxUint32 {
+			return fmt.Errorf("uint32 变量值超出范围: %d", value)
+		}
+	}
+	return nil
 }
 
 func toInt64(value any) (int64, error) {
@@ -321,10 +384,19 @@ func toInt64(value any) (int64, error) {
 	case uint32:
 		return int64(number), nil
 	case uint64:
+		if number > math.MaxInt64 {
+			return 0, fmt.Errorf("变量值超出范围: %d", number)
+		}
 		return int64(number), nil
 	case float32:
+		if math.IsNaN(float64(number)) || math.IsInf(float64(number), 0) {
+			return 0, errors.New("变量值必须是有限数值")
+		}
 		return int64(number), nil
 	case float64:
+		if math.IsNaN(number) || math.IsInf(number, 0) {
+			return 0, errors.New("变量值必须是有限数值")
+		}
 		return int64(number), nil
 	default:
 		return 0, fmt.Errorf("变量值不是数值: %v", value)
@@ -334,14 +406,29 @@ func toInt64(value any) (int64, error) {
 func toUint64(value any) (uint64, error) {
 	switch number := value.(type) {
 	case int:
+		if number < 0 {
+			return 0, fmt.Errorf("无符号变量不能为负数: %d", number)
+		}
 		return uint64(number), nil
 	case int8:
+		if number < 0 {
+			return 0, fmt.Errorf("无符号变量不能为负数: %d", number)
+		}
 		return uint64(number), nil
 	case int16:
+		if number < 0 {
+			return 0, fmt.Errorf("无符号变量不能为负数: %d", number)
+		}
 		return uint64(number), nil
 	case int32:
+		if number < 0 {
+			return 0, fmt.Errorf("无符号变量不能为负数: %d", number)
+		}
 		return uint64(number), nil
 	case int64:
+		if number < 0 {
+			return 0, fmt.Errorf("无符号变量不能为负数: %d", number)
+		}
 		return uint64(number), nil
 	case uint8:
 		return uint64(number), nil
@@ -352,8 +439,14 @@ func toUint64(value any) (uint64, error) {
 	case uint64:
 		return number, nil
 	case float32:
+		if math.IsNaN(float64(number)) || math.IsInf(float64(number), 0) || number < 0 {
+			return 0, fmt.Errorf("无符号变量值无效: %v", number)
+		}
 		return uint64(number), nil
 	case float64:
+		if math.IsNaN(number) || math.IsInf(number, 0) || number < 0 {
+			return 0, fmt.Errorf("无符号变量值无效: %v", number)
+		}
 		return uint64(number), nil
 	default:
 		return 0, fmt.Errorf("变量值不是数值: %v", value)

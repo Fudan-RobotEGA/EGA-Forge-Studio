@@ -33,6 +33,16 @@ const messages = computed(() => asMap(props.debug.messages));
 
 const fields = computed(() => asMap(props.debug.telemetry_fields));
 
+function ensureMap(key: "messages" | "telemetry_fields"): ConfigMap {
+  const current = props.debug[key];
+  if (current && typeof current === "object" && !Array.isArray(current)) {
+    return current as ConfigMap;
+  }
+  const created: ConfigMap = {};
+  props.debug[key] = created;
+  return created;
+}
+
 const fieldNames = computed(() => Object.keys(fields.value));
 
 const totalBytes = computed(() => telemetryBytes(fields.value));
@@ -71,7 +81,7 @@ function onMessageId(name: string, event: Event): void {
     input.value = messageId(name);
     return;
   }
-  messages.value[name] = value;
+  ensureMap("messages")[name] = value;
   input.value = hexLabel(value, 2);
 }
 
@@ -108,7 +118,7 @@ function addMessage(): void {
   let nextId = 1;
   const used = new Set(Object.values(messages.value).map((value) => Number(value)));
   while (used.has(nextId)) nextId += 1;
-  messages.value[name] = nextId;
+  ensureMap("messages")[name] = nextId;
   newMessage.value = "";
 }
 
@@ -174,7 +184,7 @@ function addField(): void {
     showNotice("遥测字段最多 16 个", true);
     return;
   }
-  fields.value[name] = { type: "uint32" };
+  ensureMap("telemetry_fields")[name] = { type: "uint32" };
   newField.value = "";
 }
 

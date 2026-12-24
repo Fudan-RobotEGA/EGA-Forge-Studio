@@ -111,6 +111,7 @@ type Serial struct {
 	closeOne sync.Once
 
 	mu            sync.Mutex
+	writeMu       sync.Mutex
 	sequences     [256]uint8
 	receivedBytes int64
 	parserErrors  int
@@ -228,11 +229,8 @@ func (link *Serial) Send(frame protocol.Frame) error {
 		return err
 	}
 	started := time.Now()
-	if _, err := link.port.Write(encoded); err != nil {
-		return fmt.Errorf("串口写入失败: %w", err)
-	}
-	if err := link.port.Drain(); err != nil {
-		return fmt.Errorf("串口排空失败: %w", err)
+	if err := link.writeAll(encoded); err != nil {
+		return err
 	}
 	link.mu.Lock()
 	link.lastSend = time.Since(started)
@@ -242,16 +240,29 @@ func (link *Serial) Send(frame protocol.Frame) error {
 
 // SendRaw 直接写入字节，不做封装；供 `debug send --raw` 之类的场景使用。
 func (link *Serial) SendRaw(data []byte) error {
-	link.mu.Lock()
-	closed := link.closed
-	link.mu.Unlock()
-	if closed {
+	return link.writeAll(data)
+}
+
+func (link *Serial) writeAll(data []byte) error {
+	link.writeMu.Lock()
+	defer link.writeMu.Unlock()
+	if link.isClosed() {
 		return errors.New("串口尚未连接")
 	}
-	if _, err := link.port.Write(data); err != nil {
-		return fmt.Errorf("串口写入失败: %w", err)
+	for written := 0; written < len(data); {
+		n, err := link.port.Write(data[written:])
+		if err != nil {
+			return fmt.Errorf("串口写入失败: %w", err)
+		}
+		if n <= 0 {
+			return errors.New("串口写入失败: 写入 0 字节")
+		}
+		written += n
 	}
-	return link.port.Drain()
+	if err := link.port.Drain(); err != nil {
+		return fmt.Errorf("串口排空失败: %w", err)
+	}
+	return nil
 }
 
 // Close 关闭串口；可重复调用。
