@@ -39,6 +39,7 @@ namespace ega::app
         void safety_output();
         bool set_output_allowed(bool allowed);
         bool output_allowed() const;
+        void zero_all();
 
         EGA_ROBOT_DEVICE_MEMBERS
 
@@ -49,7 +50,6 @@ namespace ega::app
         void disable_all();
         void restore_all();
         void wake_all();
-        void zero_all();
         bool begin_fault();
         void advance_restart();
 

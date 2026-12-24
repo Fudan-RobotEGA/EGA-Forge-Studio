@@ -209,7 +209,7 @@ func CopyTemplate(dst, src string) (files []string, err error) {
 			return err
 		}
 		switch strings.ToLower(rel) {
-		case ".git", "changelog.md", "license", "agents.md", "doc":
+		case ".git", "changelog.md", "license", "agents.md", "doc", "docs":
 			if entry.IsDir() {
 				return filepath.SkipDir
 			}

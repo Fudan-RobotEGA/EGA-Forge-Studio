@@ -27,21 +27,27 @@ func Decode(source []byte) (any, error) {
 	if document.Kind == 0 && len(document.Content) == 0 {
 		return nil, nil
 	}
-	return decodeNode(&document)
+	return decodeNode(&document, map[*yaml.Node]bool{})
 }
 
-func decodeNode(node *yaml.Node) (any, error) {
+func decodeNode(node *yaml.Node, visiting map[*yaml.Node]bool) (any, error) {
 	if node == nil {
 		return nil, nil
 	}
+	if visiting[node] {
+		return nil, fmt.Errorf("第 %d 行：YAML 别名存在循环引用", node.Line)
+	}
+	visiting[node] = true
+	defer delete(visiting, node)
+
 	switch node.Kind {
 	case yaml.DocumentNode:
 		if len(node.Content) == 0 {
 			return nil, nil
 		}
-		return decodeNode(node.Content[0])
+		return decodeNode(node.Content[0], visiting)
 	case yaml.AliasNode:
-		return decodeNode(node.Alias)
+		return decodeNode(node.Alias, visiting)
 	case yaml.MappingNode:
 		result := &Map{values: make(map[string]any, len(node.Content)/2)}
 		for index := 0; index+1 < len(node.Content); index += 2 {
@@ -53,7 +59,7 @@ func decodeNode(node *yaml.Node) (any, error) {
 			if _, exists := result.values[key]; exists {
 				return nil, fmt.Errorf("第 %d 行：映射键重复 %q", keyNode.Line, key)
 			}
-			value, err := decodeNode(node.Content[index+1])
+			value, err := decodeNode(node.Content[index+1], visiting)
 			if err != nil {
 				return nil, err
 			}
@@ -64,7 +70,7 @@ func decodeNode(node *yaml.Node) (any, error) {
 	case yaml.SequenceNode:
 		result := make([]any, 0, len(node.Content))
 		for _, child := range node.Content {
-			value, err := decodeNode(child)
+			value, err := decodeNode(child, visiting)
 			if err != nil {
 				return nil, err
 			}

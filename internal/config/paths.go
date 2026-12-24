@@ -90,8 +90,13 @@ func CheckGeneratedDir(m *Manifest, t TargetManifest) error {
 	}
 	lower := strings.ToLower(dir)
 	switch lower {
-	case "app", "config", "config/targets", "config/fsm", "_egadapter", "_third_party", "app/pipeline", "app/tasks", "app/fsm":
+	case "app", "config", "config/targets", "config/fsm", "_egadapter", "_third_party", "app/pipeline", "app/tasks", "app/fsm", "app/custom":
 		return fmt.Errorf("生成目录指向源码或配置目录")
+	}
+	for _, protected := range []string{"_egadapter/", "_third_party/", "app/custom/", "config/"} {
+		if strings.HasPrefix(lower, protected) {
+			return fmt.Errorf("生成目录指向源码或配置目录")
+		}
 	}
 	for _, name := range m.TargetNames() {
 		other := m.Targets.Items[name]

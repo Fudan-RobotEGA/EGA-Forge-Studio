@@ -8,7 +8,7 @@ import (
 )
 
 // Version 由构建期注入：go build -ldflags "-X main.Version=<VERSION>".
-var Version = "0.6.5-dev"
+var Version = "0.8.1-dev"
 
 func main() {
 	os.Exit(cli.Execute(Version))

@@ -422,11 +422,17 @@ func buildFsmMachine(path, name string, raw []fsmRawEdge) (*FsmMachine, error) {
 		names := make([]string, 0, len(attrs.via))
 		for _, action := range attrs.via {
 			index := viaCounter[action]
-			viaCounter[action] = index + 1
 			state := fsmViaPrefix + action
-			if index > 0 {
-				state = fmt.Sprintf("%s%s_%d", fsmViaPrefix, action, index+1)
+			for {
+				if index > 0 {
+					state = fmt.Sprintf("%s%s_%d", fsmViaPrefix, action, index+1)
+				}
+				index++
+				if _, exists := machine.States[state]; !exists {
+					break
+				}
 			}
+			viaCounter[action] = index
 			register(FsmState{Name: state, Via: action})
 			names = append(names, state)
 		}
@@ -450,8 +456,8 @@ func buildFsmMachine(path, name string, raw []fsmRawEdge) (*FsmMachine, error) {
 				return nil, &FsmError{File: path, Line: edge.line, Message: "初始转移不支持 when/timeout"}
 			}
 			names := chain(edge.attrs)
+			register(FsmState{Name: edge.to})
 			if len(names) == 0 {
-				register(FsmState{Name: edge.to})
 				machine.Initial = edge.to
 				continue
 			}

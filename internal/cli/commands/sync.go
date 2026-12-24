@@ -618,7 +618,7 @@ func applyManagedSync(absDstRoot, absSrcRoot string, managed, exclude []syncrule
 	}
 
 	// 2. 扫描本地项目目录中命中 managed 且未命中 exclude 的文件，清理上游已删除的旧文件。
-	var dirsToPrune []string
+	pruneCandidates := map[string]struct{}{}
 	err = filepath.WalkDir(absDstRoot, func(current string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
@@ -645,8 +645,6 @@ func applyManagedSync(absDstRoot, absSrcRoot string, managed, exclude []syncrule
 			return nil
 		}
 		if entry.IsDir() {
-			// 记录目录以便删除旧文件后清理空目录（仅当目录内真删过文件时才会尝试 Remove，非空目录不会被删）。
-			dirsToPrune = append(dirsToPrune, current)
 			return nil
 		}
 		if !matchesSyncRules(repoRel, managed) || matchesSyncRules(repoRel, exclude) {
@@ -663,12 +661,20 @@ func applyManagedSync(absDstRoot, absSrcRoot string, managed, exclude []syncrule
 			return fmt.Errorf("清理旧同步文件 %q 失败: %w", repoRel, err)
 		}
 		stats.removed++
+		// 仅记录实际被删同步文件的父目录，避免误删用户自建或排除路径下的空目录。
+		for dir := filepath.Dir(safeDst); dir != absDstRoot && strings.HasPrefix(dir, absDstRoot+string(filepath.Separator)); dir = filepath.Dir(dir) {
+			pruneCandidates[dir] = struct{}{}
+		}
 		return nil
 	})
 	if err != nil {
 		return stats, fmt.Errorf("清理本地旧同步文件失败: %w", err)
 	}
-	if stats.removed > 0 {
+	if len(pruneCandidates) > 0 {
+		dirsToPrune := make([]string, 0, len(pruneCandidates))
+		for dir := range pruneCandidates {
+			dirsToPrune = append(dirsToPrune, dir)
+		}
 		sort.Slice(dirsToPrune, func(i, j int) bool { return len(dirsToPrune[i]) > len(dirsToPrune[j]) })
 		for _, dir := range dirsToPrune {
 			if dir != absDstRoot {
@@ -773,16 +779,13 @@ func normalizeSyncRelPath(raw string) string {
 
 func samePath(a, b string) bool {
 	ca, cb := filepath.Clean(a), filepath.Clean(b)
-	if strings.EqualFold(ca, cb) {
-		if resolvedA, err := filepath.EvalSymlinks(ca); err == nil {
-			ca = resolvedA
-		}
-		if resolvedB, err := filepath.EvalSymlinks(cb); err == nil {
-			cb = resolvedB
-		}
-		return strings.EqualFold(ca, cb)
+	if resolvedA, err := filepath.EvalSymlinks(ca); err == nil {
+		ca = resolvedA
 	}
-	return false
+	if resolvedB, err := filepath.EvalSymlinks(cb); err == nil {
+		cb = resolvedB
+	}
+	return strings.EqualFold(ca, cb)
 }
 
 func firstNonEmpty(values ...string) string {

@@ -259,23 +259,18 @@ func replacement(value any) string {
 }
 
 func projectFile(root, relative string) (string, bool) {
+	if err := CheckProjectPath(root, relative); err != nil {
+		return "", false
+	}
 	projectRoot, err := filepath.Abs(root)
 	if err != nil {
 		return "", false
 	}
-	target := filepath.Join(projectRoot, relative)
-	resolved, err := filepath.Abs(target)
+	resolved, err := filepath.Abs(filepath.Join(projectRoot, filepath.FromSlash(relative)))
 	if err != nil {
 		return "", false
 	}
-	if resolved == projectRoot {
-		return resolved, true
-	}
-	prefix := projectRoot + string(filepath.Separator)
-	if strings.HasPrefix(resolved, prefix) {
-		return resolved, true
-	}
-	return "", false
+	return resolved, true
 }
 
 // CheckOverrides 校验 CubeMX 覆盖项能不能应用。
@@ -484,21 +479,30 @@ func overrideCurrentValue(line string, entry overrideEntry) (string, int) {
 //
 // 数字按数字边界找；其它类型（字符串、布尔）退回子串匹配。
 func findOverrideValue(line string, value any) int {
+	// 赋值行只匹配等号右侧的值段，避免命中左侧标识符里的数字（如 huart10）。
+	start := 0
+	if eq := strings.IndexByte(line, '='); eq >= 0 {
+		start = eq + 1
+	}
 	text := replacement(value)
 	number, err := strconv.ParseInt(text, 10, 64)
 	if err != nil {
-		return strings.Index(line, text)
+		offset := strings.Index(line[start:], text)
+		if offset < 0 {
+			return -1
+		}
+		return start + offset
 	}
 	digits := strconv.FormatInt(number, 10)
-	for index := 0; index+len(digits) <= len(line); index++ {
+	for index := start; index+len(digits) <= len(line); index++ {
 		if line[index:index+len(digits)] != digits {
 			continue
 		}
-		if index > 0 && isDigitByte(line[index-1]) {
+		if index > 0 && isIdentifierByte(line[index-1]) {
 			continue
 		}
 		end := index + len(digits)
-		if end < len(line) && isDigitByte(line[end]) {
+		if end < len(line) && isIdentifierByte(line[end]) {
 			continue
 		}
 		return index
@@ -509,4 +513,9 @@ func findOverrideValue(line string, value any) int {
 // isDigitByte 判断是不是十进制数字字符。
 func isDigitByte(char byte) bool {
 	return char >= '0' && char <= '9'
+}
+
+// isIdentifierByte 判断是不是标识符字符，避免数字匹配到标识符内部。
+func isIdentifierByte(char byte) bool {
+	return isDigitByte(char) || (char >= 'a' && char <= 'z') || (char >= 'A' && char <= 'Z') || char == '_'
 }

@@ -279,6 +279,9 @@ func checkDevice(errors *[]Error, name string, device *Map, usedIDs map[string]s
 
 	// 自定义设备的链路由端口决定：CAN 必须成对给出收发 ID，UART 不带 CAN ID。
 	if deviceType == "custom" {
+		if !isMemberName(name) {
+			add(errors, label, "自定义设备名必须是可用的 C++ 标识符")
+		}
 		if _, isCanPort := CanPorts[port]; isCanPort {
 			if !device.Has("tx_id") || !device.Has("rx_id") {
 				add(errors, label, "CAN 自定义设备必须同时配置 tx_id 和 rx_id")
@@ -322,11 +325,14 @@ func checkDevice(errors *[]Error, name string, device *Map, usedIDs map[string]s
 				checkDjiFrame(errors, label, tx, model, ids)
 			}
 			seen := map[int64]struct{}{}
+			validCount := 0
 			for index, raw := range ids {
 				fieldLabel := label + ".rx_ids[" + itod(int64(index)) + "]"
 				id, ok := asInt(raw)
 				if !ok || id < 0 || id > 0x7ff {
 					add(errors, fieldLabel, "必须是有效 CAN ID")
+				} else {
+					validCount++
 				}
 				if id != 0 {
 					if _, exists := seen[id]; exists {
@@ -335,6 +341,9 @@ func checkDevice(errors *[]Error, name string, device *Map, usedIDs map[string]s
 					seen[id] = struct{}{}
 				}
 				register(raw, "rx_ids["+itod(int64(index))+"]")
+			}
+			if validCount == len(ids) && len(seen) == 0 {
+				add(errors, label+".rx_ids", "至少需要配置一个非零接收 ID")
 			}
 			if device.Has("reversed") {
 				reversed, isSequence := mustGet(device, "reversed").([]any)

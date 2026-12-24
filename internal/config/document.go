@@ -495,32 +495,21 @@ func mergeMapping(target, source *yaml.Node) {
 	if target.Style == yaml.FlowStyle && len(source.Content) > 0 {
 		target.Style = 0
 	}
-	positions := make(map[string]int, len(source.Content)/2)
-	for index := 0; index+1 < len(source.Content); index += 2 {
-		positions[source.Content[index].Value] = index
-	}
-	seen := make(map[string]struct{}, len(source.Content)/2)
-	content := make([]*yaml.Node, 0, len(source.Content)+2)
-	// 已有键按原顺序保留，值就地合并；source 里没有的键等于删除。
+	existing := make(map[string]int, len(target.Content)/2)
 	for index := 0; index+1 < len(target.Content); index += 2 {
-		keyNode := target.Content[index]
-		position, keep := positions[keyNode.Value]
-		if !keep {
-			continue
-		}
-		seen[keyNode.Value] = struct{}{}
-		mergeNode(target.Content[index+1], source.Content[position+1], keyNode.Value)
-		content = append(content, keyNode, target.Content[index+1])
+		existing[target.Content[index].Value] = index
 	}
-	// 新键按 source 的顺序追加到末尾。
+	content := make([]*yaml.Node, 0, len(source.Content))
+	// 按 source 的键顺序重建映射，保留已有键的原节点与注释，同时让重排/改名后的字段顺序生效。
 	for index := 0; index+1 < len(source.Content); index += 2 {
-		key := source.Content[index].Value
-		if _, exists := seen[key]; exists {
+		keyNode := source.Content[index]
+		if position, exists := existing[keyNode.Value]; exists {
+			mergeNode(target.Content[position+1], source.Content[index+1], keyNode.Value)
+			content = append(content, target.Content[position], target.Content[position+1])
 			continue
 		}
-		keyNode := source.Content[index]
 		keyNode.Style = 0
-		prepareNewNode(source.Content[index+1], key)
+		prepareNewNode(source.Content[index+1], keyNode.Value)
 		content = append(content, keyNode, source.Content[index+1])
 	}
 	target.Content = content

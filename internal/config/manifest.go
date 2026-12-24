@@ -656,14 +656,14 @@ func ValidateManifest(m *Manifest) error {
 }
 
 // CheckMinCLIVersion 校验当前 EGA-CLI 版本是否满足 [forge].min_cli 要求。
-// 本地源码构建的开发版本（空字符串、"dev" 或 "dev-..."）不做版本拦截。
+// 本地源码构建的开发版本（空字符串、"dev"、"dev-..." 或 "...-dev"）不做版本拦截。
 func (m *Manifest) CheckMinCLIVersion(cliVersion string) error {
 	if m == nil {
 		return nil
 	}
 	trimmed := strings.TrimSpace(cliVersion)
 	lower := strings.ToLower(trimmed)
-	if trimmed == "" || lower == "dev" || strings.HasPrefix(lower, "dev-") {
+	if trimmed == "" || lower == "dev" || strings.HasPrefix(lower, "dev-") || strings.HasSuffix(lower, "-dev") {
 		return nil
 	}
 	current, ok := parseSemVer(trimmed)

@@ -70,7 +70,7 @@ func (r *Report) relative(file string) string {
 	return filepath.ToSlash(rel)
 }
 
-// checkRobotSafetyInterface 检查竞赛固件的 app/robot.hpp 是否具备 v0.3.1+ 生成代码所需的安全接口声明。
+// checkRobotSafetyInterface 检查竞赛固件的 app/robot.hpp 是否具备新版生成代码所需的安全与启动接口声明。
 func (r *Report) checkRobotSafetyInterface(targetName string) {
 	robotPath := filepath.Join(r.Root, filepath.FromSlash(config.FsmRobotHeader))
 	data, err := os.ReadFile(robotPath)
@@ -78,10 +78,10 @@ func (r *Report) checkRobotSafetyInterface(targetName string) {
 		return
 	}
 	text := string(data)
-	if !strings.Contains(text, "safety_output") || !strings.Contains(text, "output_allowed") {
+	if !strings.Contains(text, "safety_output") || !strings.Contains(text, "output_allowed") || !strings.Contains(text, "start(") {
 		r.add("code", Error, "robot.safety_missing", targetName, config.FsmRobotHeader,
-			"app/robot.hpp 缺少 v0.3.1+ 安全接口声明（FaultState / safety_output / output_allowed 等），与新版生成代码不兼容",
-			"对照 EGA-Forge v0.5.0 的 app/robot.hpp 补齐安全状态与方法声明后再编译")
+			"app/robot.hpp 缺少新版安全与启动接口声明（start / safety_output / output_allowed 等），与当前生成代码不兼容",
+			"对照 EGA-Forge v0.7.1 的 app/robot.hpp 补齐启动、安全状态与方法声明后再编译")
 	}
 }
 

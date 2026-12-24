@@ -30,29 +30,35 @@ func (d *Document) Tree() (*Node, error) {
 	if d.document == nil || len(d.document.Content) == 0 {
 		return nil, &ConfigError{Message: "配置文档为空"}
 	}
-	return nodeView(d.document.Content[0]), nil
+	return nodeView(d.document.Content[0], map[*yaml.Node]bool{}), nil
 }
 
-func nodeView(node *yaml.Node) *Node {
+func nodeView(node *yaml.Node, visiting map[*yaml.Node]bool) *Node {
 	if node == nil {
 		return nil
 	}
+	if visiting[node] {
+		return &Node{Kind: "scalar", Value: "", Tag: "!!null"}
+	}
+	visiting[node] = true
+	defer delete(visiting, node)
+
 	switch node.Kind {
 	case yaml.MappingNode:
 		view := &Node{Kind: "map", Entries: make([]NodeEntry, 0, len(node.Content)/2)}
 		for index := 0; index+1 < len(node.Content); index += 2 {
 			key := node.Content[index]
-			view.Entries = append(view.Entries, NodeEntry{Key: key.Value, Value: nodeView(node.Content[index+1])})
+			view.Entries = append(view.Entries, NodeEntry{Key: key.Value, Value: nodeView(node.Content[index+1], visiting)})
 		}
 		return view
 	case yaml.SequenceNode:
 		view := &Node{Kind: "seq", Items: make([]*Node, 0, len(node.Content))}
 		for _, item := range node.Content {
-			view.Items = append(view.Items, nodeView(item))
+			view.Items = append(view.Items, nodeView(item, visiting))
 		}
 		return view
 	case yaml.AliasNode:
-		return nodeView(node.Alias)
+		return nodeView(node.Alias, visiting)
 	default:
 		return &Node{Kind: "scalar", Value: node.Value, Tag: node.Tag, Comment: commentOf(node)}
 	}

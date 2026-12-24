@@ -74,9 +74,16 @@ func (p *Plan) Skipped() []string {
 	return skipped
 }
 
+func isDevVersion(version string) bool {
+	lower := strings.ToLower(strings.TrimSpace(version))
+	return lower == "" || lower == "dev" || strings.HasPrefix(lower, "dev-") || strings.HasSuffix(lower, "-dev")
+}
+
 func (p Project) incompatible(e Entry) string {
-	if cmp, ok := update.CompareSemver(p.CLI, e.MinCLI); e.MinCLI != "" && (!ok || cmp < 0) {
-		return "需要 CLI >= " + e.MinCLI
+	if e.MinCLI != "" && !isDevVersion(p.CLI) {
+		if cmp, ok := update.CompareSemver(p.CLI, e.MinCLI); !ok || cmp < 0 {
+			return "需要 CLI >= " + e.MinCLI
+		}
 	}
 	if p.Root == "" {
 		return ""

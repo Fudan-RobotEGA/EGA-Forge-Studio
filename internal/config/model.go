@@ -161,6 +161,9 @@ func asNumber(value any) (float64, bool) {
 	case int64:
 		return float64(typed), true
 	case float64:
+		if math.IsNaN(typed) || math.IsInf(typed, 0) {
+			return 0, false
+		}
 		return typed, true
 	default:
 		return 0, false
