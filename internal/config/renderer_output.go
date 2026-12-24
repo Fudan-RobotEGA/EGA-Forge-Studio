@@ -724,11 +724,18 @@ func OutputFiles(config *Config) []GeneratedFile {
 		{Path: filepath.Join(dir, "can_config.hpp"), Contents: RenderCanConfig(config)},
 		{Path: filepath.Join(dir, "device_instances_generated.hpp"), Contents: RenderDeviceConfig(config)},
 		{Path: filepath.Join(dir, "robot_safety_generated.hpp"), Contents: RenderRobotSafety(config)},
-		{Path: filepath.Join(dir, "device_protocol_generated.hpp"), Contents: RenderDeviceProtocol(config)},
-		{Path: filepath.Join(dir, "debug_config.hpp"), Contents: RenderDebugConfig(config)},
-		{Path: filepath.Join(dir, "var_table_generated.hpp"), Contents: RenderVarTableConfig(config)},
-		{Path: filepath.Join(dir, "debug_telemetry_generated.hpp"), Contents: RenderTelemetrySchema(config)},
 	}
+	if protocol := RenderDeviceProtocol(config); protocol != "" {
+		files = append(files, GeneratedFile{
+			Path:     filepath.Join(dir, "device_protocol_generated.hpp"),
+			Contents: protocol,
+		})
+	}
+	files = append(files,
+		GeneratedFile{Path: filepath.Join(dir, "debug_config.hpp"), Contents: RenderDebugConfig(config)},
+		GeneratedFile{Path: filepath.Join(dir, "var_table_generated.hpp"), Contents: RenderVarTableConfig(config)},
+		GeneratedFile{Path: filepath.Join(dir, "debug_telemetry_generated.hpp"), Contents: RenderTelemetrySchema(config)},
+	)
 	// 状态机是可选能力：目标没写 fsm 段时一个状态机头文件都不产出。
 	machines := config.FsmMachines()
 	for _, machine := range machines {
