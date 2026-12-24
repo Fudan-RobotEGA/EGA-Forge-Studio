@@ -2,6 +2,21 @@
 
 本文件记录 EGA-Forge Studio（`EGA-CLI` 与 `EGA-Studio`）的独立发布变更。
 
+## 0.7.0
+
+破坏性变更：移除 Bench 台架采集与固件变体（`variant`）概念，工具集与配置进一步精简。
+
+- 移除 Bench 台架采集：删除 `internal/bench`、`internal/daq` 与 `ega bench` 命令组（`hello` / `capture` / `inspect` / `analyze` / `report` / `run`），同步移除采集进度条。
+- 移除固件变体：`egaproject.toml` 不再使用 `[targets.*].variant`，固件构建不再传入 `-DEGA_FIRMWARE_VARIANT` 与 `-DEGA_CONFIG_PROFILE_BENCH`；目标 YAML 中的 `daq` 段不再被接受；旧清单残留的 `variant` 字段由 `ega doctor` 给出删除提示。
+- 精简 `ega migrate` 与 `ega doctor`：`ega migrate` 不再推断 Bench 目标、不再重命名 `config/targets/test.yaml`，也不再清理 Bench 场景；`ega doctor` 不再要求 `_cmake/` 目录。
+- EGA-Studio 同步精简：配置页移除 Bench 目标与固件变体相关的入口、字段和提示，配置变体页仅保留安全与恢复设置。
+- 整理公共工具：固件新增 `_egadapter/algorithm/utils.hpp`，以编译期查表统一 CRC16（`0x8408`）/ CRC8（`0x8c`）与小端读写，替换散落在 Debug、BoardComm UART、USB 链路、裁判系统与遥控器中的重复实现；上位机 `internal/protocol` 的 CRC16 同步改为查表实现，既有线协议格式保持不变。
+- 更新 `AGENTS.md`、`README.md` 与 `references/EGA-Forge`、`references/ega-forge-skills` 子模块至移除 Bench 与固件变体后的版本，清理残留引用并补充 `algorithm/utils` 文档说明。
+
+迁移提示：
+
+- 业务工程请从 `egaproject.toml` 删除 `[targets.*].variant`、`[targets.bench]` 与 `[sync].managed` 中的 `_bench/`，并删除 `config/targets/bench.yaml`、`bench/` 与 `_bench/` 目录；包含 `daq` 段的目标 YAML 将不再通过校验。
+
 ## 0.6.12
 
 - 全面支持 Windows / Linux / macOS 三端 EGA-Studio 的安装、更新与启动：`ega update`（含 `--studio`）与 `ega studio` 适配 Linux（`~/.ega/studio/ega-studio`）和 macOS（`~/.ega/studio/ega-studio.app`，支持 `.zip` 校验解压、清除隔离属性与原子替换）。
