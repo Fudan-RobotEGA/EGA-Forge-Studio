@@ -2,6 +2,12 @@
 
 本文件记录 EGA-Forge Studio（`EGA-CLI` 与 `EGA-Studio`）的独立发布变更。
 
+## 0.8.1
+
+- 启动生成：`Robot::start()` 只唤醒并等待非 `ignore` 策略的执行器；生成文件顶部提供 `wait_online(ready, tick, retry, timeout_ms, retry_ms)` 模板；等待中每拍用设备 `safe_stop()` 保活并 `update()`（1 ms 节拍），每 5 ms 未上线重试 `revive()` + `service()`；`wake_all()` 每台发出唤醒帧后推进一拍 `service()`。
+- 模板：`app/tasks/pipeline.cpp` 落后拍仍执行 `safety_output()` 与 `iwdg::feed()`。
+- 同步 `references/EGA-Forge` 至 v0.7.1（要求 CLI ≥ 0.8.1），刷新 `testdata/golden` 基线。
+
 ## 0.8.0
 
 破坏性变更：启动与安全收敛到 `Robot`，默认模板统一示例化，Debug 与协议生成精简；需搭配 EGA-Forge v0.7.0。
