@@ -38,14 +38,12 @@ namespace ega::app::tasks::pipeline
             std::uint64_t last_cycle_us = ega::bsp::dwt::time_us();
             for (;;)
             {
-                // 落后一个周期以上时跳过常规控制拍，不追帧累积 dt，
-                // 但仍补零保活与喂狗（不调 safety_output，避免撤回执行器许可导致后续永久无输出）。
+                // 落后一个周期以上时跳过本拍，不追帧累积 dt，也不执行任何动作、不喂狗，
+                // 让持续过载由看门狗兜底复位。
                 if (xTaskDelayUntil(&last_wake, period) == pdFALSE)
                 {
                     // 重新对齐到当前时刻，避免按错过的截止时间连续空转。
                     last_wake = xTaskGetTickCount();
-                    ega::app::robot.zero_all();
-                    ega::bsp::iwdg::feed();
                     continue;
                 }
 
