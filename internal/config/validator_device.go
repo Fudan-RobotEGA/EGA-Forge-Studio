@@ -28,11 +28,11 @@ func checkDeviceProtocol(errors *[]Error, name string, device *Map) {
 	checkFields(errors, protocol, label, "tx", "rx")
 
 	deviceType, _ := asString(mustGet(device, "type"))
-	payloadLimit := int64(64)
+	payloadLimit := int64(0)
 	switch deviceType {
 	case "board_comm_can":
 		payloadLimit = 8
-	case "board_comm_uart":
+	case "board_comm_uart", "usb":
 		payloadLimit = 250
 	}
 
