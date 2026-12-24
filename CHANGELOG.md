@@ -2,6 +2,22 @@
 
 本文件记录 EGA-Forge Studio（`EGA-CLI` 与 `EGA-Studio`）的独立发布变更。
 
+## 0.8.0
+
+破坏性变更：启动与安全收敛到 `Robot`，默认模板统一示例化，Debug 与协议生成精简；需搭配 EGA-Forge v0.7.0。
+
+- 启动与安全：生成代码删除 `robot_startup` 与 `master_enable`，改为 `Robot::start()`（关闸、唤醒执行器、逐台等待在线、超时重启）与 `Robot::wait_for()`；是否出力只由 `set_output_allowed(true)` 决定；设备 `init()` 后默认关闸，DM 失能/故障反馈不再维持在线，主动 `disable()` 会锁存到 `enable()`。
+- 默认模板：`config/targets/robot.yaml` 与 `app/context.hpp` 精简为示例，设备、遥测、变量、状态机与覆盖项统一使用 `example_` 前缀（状态机 `example_chassis` / `example_gimbal`）；`app/main.cpp` 改为普通脚手架文件，删除 `main.cpp.template`。
+- Debug 精简：删除 `log_typed`、模板日志重载、`log_firewater` 与 `debug.log/telemetry/vartable` 子开关，只保留 `enabled`；Studio 移除 FireWater 日志到曲线解析；保留 `print_text` 与裸串口文本。
+- 协议底层：`Writer/Reader` 与 `StreamParser<Spec>` 统一到 `comm`（`comm/payload.hpp`、`comm/stream.hpp`），遥测生成改用 `Writer`；Debug、USB、板间 UART 与裁判系统共用帧模板；USB 链路载荷上限由 64 提高到 250 字节；没有 `protocol` 设备时不再生成空的 `device_protocol_generated.hpp`；裁判诊断合并为 `frame_error_count`。
+- 文档与配置：`project.schema.yaml` 的 description 改为中文；EGA-Forge 文档重写为 `docs/` 并新增 `cheatsheet.md`、`concepts/protocol.md`；README 重写。
+- 同步 `references/EGA-Forge` 至 v0.7.0（要求 CLI ≥ 0.8.0）。
+
+迁移提示：
+
+- 目标 YAML 删除 `safety.master_enable` 与 `debug.log/telemetry/vartable`，启动后改用 `robot.start()` + `robot.set_output_allowed(true)`、`debug.enabled`。
+- 自定义设备若直接 include 了 `device/protocol_payload.hpp`，改用 `comm/payload.hpp` 与 `ega::comm::Writer/Reader`；重新生成 `app/generated/` 并同步模板 `app/robot.hpp`、`app/robot.cpp`、`app/pipeline/init.cpp`。
+
 ## 0.7.0
 
 破坏性变更：移除 Bench 台架采集与固件变体（`variant`）概念，工具集与配置进一步精简。
