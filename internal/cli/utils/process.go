@@ -3,23 +3,30 @@ package utils
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 
+	"egaforge/studio/internal/cli/ui"
 	"egaforge/studio/internal/config"
 	"egaforge/studio/internal/migrate"
 )
 
 // RunProcess 在指定目录执行外部命令，直接把输出接到当前终端。
 func RunProcess(executable string, arguments []string, directory string) error {
+	return RunProcessWithIO(executable, arguments, directory, os.Stdin, os.Stdout, os.Stderr)
+}
+
+// RunProcessWithIO 在指定目录执行外部命令，并将输入输出接到给定流。
+func RunProcessWithIO(executable string, arguments []string, directory string, stdin io.Reader, stdout, stderr io.Writer) error {
 	command := exec.Command(executable, arguments...)
 	command.Dir = directory
 	command.Env = processEnvironment(directory)
-	command.Stdin = os.Stdin
-	command.Stdout = os.Stdout
-	command.Stderr = os.Stderr
+	command.Stdin = stdin
+	command.Stdout = stdout
+	command.Stderr = stderr
 	if err := command.Run(); err != nil {
 		var exitError *exec.ExitError
 		if errors.As(err, &exitError) {
@@ -107,10 +114,11 @@ func legacyProjectHintError(settings *Options) error {
 
 func formatLegacyProjectError(root string) error {
 	version := migrate.ReadLegacyVersion(root)
+	const hint = "请运行 ega migrate --dry-run 预览迁移方案，确认后执行 ega migrate 升级到新版结构。"
 	if version != "" {
-		return fmt.Errorf("检测到旧版 EGA-Forge 工程（%s，缺少 %s）：%s\n请运行 ega migrate --dry-run 预览迁移方案，确认后执行 ega migrate 升级到新版结构。", version, config.ManifestFileName, root)
+		return ui.NewError(fmt.Sprintf("检测到旧版 EGA-Forge 工程（%s，缺少 %s）：%s", version, config.ManifestFileName, root), hint)
 	}
-	return fmt.Errorf("检测到旧版 EGA-Forge 工程（缺少 %s）：%s\n请运行 ega migrate --dry-run 预览迁移方案，确认后执行 ega migrate 升级到新版结构。", config.ManifestFileName, root)
+	return ui.NewError(fmt.Sprintf("检测到旧版 EGA-Forge 工程（缺少 %s）：%s", config.ManifestFileName, root), hint)
 }
 
 func resolveProjectRootDir(settings *Options) (string, error) {

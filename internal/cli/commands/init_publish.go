@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"egaforge/studio/internal/cli/utils"
+	"egaforge/studio/internal/cli/ui"
 	"egaforge/studio/internal/config"
 	"egaforge/studio/internal/projectinit"
 )
@@ -158,10 +158,16 @@ func publishInit(p initPrompt, st *projectinit.DirStatus, opts initCommandOption
 	if _, err := initGitTimeout(st.Root, initGitPushTimeout, pushEnv, "push", "--no-follow-tags", "origin", head+":refs/heads/"+plan.branch); err != nil {
 		return fmt.Errorf("已创建 %s 并保留本地提交，推送失败，请检查 Git 凭据后执行 git push -u origin HEAD：%w", created.HTMLURL, err)
 	}
+	pr := ui.NewWithWriters(p.out, p.out)
 	if _, err := initGit(st.Root, "branch", "--set-upstream-to=origin/"+plan.branch, "--", plan.branch); err != nil {
-		fmt.Fprintln(p.out, utils.FormatStatus("WARN", "已完成推送，请手动配置分支跟踪关系："+err.Error()))
+		pr.Status(ui.StatusWarn, "已完成推送，请手动配置分支跟踪关系："+err.Error())
 	}
-	fmt.Fprintf(p.out, "%s\n  远端仓库：%s（私有）\n  分支：%s\n", utils.FormatStatus("OK", "项目发布完成"), created.HTMLURL, plan.branch)
+	pr.Blank()
+	pr.Status(ui.StatusOK, "项目发布完成")
+	pr.KV([][2]string{
+		{"远端仓库", pr.Style.BrightCyan(created.HTMLURL) + "（私有）"},
+		{"分支", plan.branch},
+	})
 	return nil
 }
 

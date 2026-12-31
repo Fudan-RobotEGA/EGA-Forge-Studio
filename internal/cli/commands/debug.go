@@ -2,7 +2,8 @@ package commands
 
 import (
 	"context"
-	"errors"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/signal"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"egaforge/studio/internal/cli/ui"
 	"egaforge/studio/internal/cli/utils"
 	"egaforge/studio/internal/config"
 	"egaforge/studio/internal/transport"
@@ -38,22 +40,21 @@ type monitorOptions struct {
 }
 
 func newDebugMonitorCommand(settings *utils.Options) *cobra.Command {
-	// flags 必须接住 utils.AddConnectionFlags 的返回值：早先声明成 nil 又丢掉了返回值，
-	// runMonitor 一解析连接参数就空指针崩溃。
 	var flags *utils.ConnectionFlags
 	var options monitorOptions
 	command := &cobra.Command{
 		Use:   "monitor",
 		Short: "显示 Debug 协议帧；默认持续运行，Ctrl+C 退出",
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if settings.Format != "human" {
-				return errors.New("Go 版当前仅支持 --format human；json 输出会随后续移植补齐")
+			format, err := ui.ParseFormat(settings.Format, "ega debug monitor", ui.FormatHuman, ui.FormatJSONL)
+			if err != nil {
+				return err
 			}
 			cfg, err := resolveConfig(settings, settings.Target)
 			if err != nil {
 				return err
 			}
-			return runMonitor(cmd, flags, cfg, options)
+			return runMonitor(cmd, format, flags, cfg, options)
 		},
 	}
 	flags = utils.AddConnectionFlags(command)
@@ -79,13 +80,13 @@ func logLevels(cfg *config.Config) map[uint8]string {
 	return levels
 }
 
-func runMonitor(command *cobra.Command, flags *utils.ConnectionFlags, cfg *config.Config, options monitorOptions) error {
+func runMonitor(command *cobra.Command, format ui.Format, flags *utils.ConnectionFlags, cfg *config.Config, options monitorOptions) error {
+	resolved := flags.Resolve(command, cfg)
 	var link *transport.Serial
 	var err error
 	if options.raw {
-		resolved := flags.Resolve(command, cfg)
 		if resolved.Port == "" {
-			return errors.New("纯文本监视不会发送协议握手，请通过 --port 指定串口")
+			return ui.NewError("纯文本监视不会发送协议握手，请通过 --port 指定串口", "可先运行 ega device ports 查看可用串口")
 		}
 		link, err = transport.Open(transport.Options{Port: resolved.Port, Baudrate: resolved.Baudrate, Raw: true})
 	} else {
@@ -101,6 +102,22 @@ func runMonitor(command *cobra.Command, flags *utils.ConnectionFlags, cfg *confi
 		return err
 	}
 
+	p := ui.New(command)
+	if format == ui.FormatHuman && !options.raw {
+		var meta []string
+		if resolved.Port != "" {
+			meta = append(meta, resolved.Port)
+		}
+		if resolved.Baudrate > 0 {
+			meta = append(meta, fmt.Sprintf("%d bps", resolved.Baudrate))
+		}
+		if options.filter != "" {
+			meta = append(meta, "过滤 "+options.filter)
+		}
+		meta = append(meta, "Ctrl+C 退出")
+		p.TitleBar("Debug 协议监视", meta...)
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 
@@ -110,39 +127,126 @@ func runMonitor(command *cobra.Command, flags *utils.ConnectionFlags, cfg *confi
 		defer timer.Stop()
 		deadline = timer.C
 	}
-	// 遥测默认每秒汇总一行：1 kHz 逐帧打印既看不清，也会让上万行输出淹没日志帧。
 	summary := time.NewTicker(time.Second)
 	defer summary.Stop()
 
 	started := time.Now()
 	levels := logLevels(cfg)
 	telemetryFrames := 0
+	var rateHistory []float64
+	totalFrames := 0
+	totalTelemetry := 0
+	levelCounts := map[string]int{}
+
+	jsonEnc := json.NewEncoder(command.OutOrStdout())
+	jsonEnc.SetEscapeHTML(false)
+
+	printExitSummary := func() {
+		if format != ui.FormatHuman || options.raw || !p.Style.Color {
+			return
+		}
+		elapsed := time.Since(started)
+		p.Blank()
+		p.Divider()
+		var dist []string
+		if n := levelCounts["INFO"]; n > 0 {
+			dist = append(dist, p.Style.BrightGreen(fmt.Sprintf("INFO %d", n)))
+		}
+		if n := levelCounts["WARN"]; n > 0 {
+			dist = append(dist, p.Style.BrightYellow(fmt.Sprintf("WARN %d", n)))
+		}
+		if n := levelCounts["ERROR"]; n > 0 {
+			dist = append(dist, p.Style.ErrorBadge(fmt.Sprintf(" ERR %d ", n)))
+		}
+		if n := levelCounts["DEBUG"]; n > 0 {
+			dist = append(dist, p.Style.Cyan(fmt.Sprintf("DEBUG %d", n)))
+		}
+		if totalTelemetry > 0 {
+			dist = append(dist, p.Style.BrightCyan(fmt.Sprintf("遥测 %d", totalTelemetry)))
+		}
+		msg := fmt.Sprintf("监视结束（时长 %s，共 %d 帧）", ui.FormatDuration(elapsed), totalFrames)
+		if len(dist) > 0 {
+			msg += "  " + strings.Join(dist, " · ")
+		}
+		p.Status(ui.StatusInfo, msg)
+	}
+
 	for {
 		select {
 		case frame := <-link.Frames():
 			if filterID >= 0 && int(frame.MessageID) != filterID {
 				continue
 			}
+			totalFrames++
+			if lvl := levels[frame.MessageID]; lvl != "" {
+				levelCounts[lvl]++
+			}
 			if telemetryID >= 0 && int(frame.MessageID) == telemetryID && !options.telemetry {
 				telemetryFrames++
+				totalTelemetry++
 				continue
 			}
-			fmt.Println(utils.FormatMonitorMessage(frame, levels))
+			if format == ui.FormatJSONL {
+				lvl := levels[frame.MessageID]
+				text := ""
+				if lvl != "" {
+					text = strings.TrimRight(string(frame.Payload), "\x00\r\n")
+				}
+				_ = jsonEnc.Encode(struct {
+					TimeUS    uint64 `json:"timeUs"`
+					MessageID string `json:"messageId"`
+					Sequence  uint8  `json:"sequence"`
+					Level     string `json:"level,omitempty"`
+					Text      string `json:"text,omitempty"`
+					Hex       string `json:"hex,omitempty"`
+				}{
+					TimeUS:    frame.TimeUS,
+					MessageID: utils.FormatID(frame.MessageID),
+					Sequence:  frame.Sequence,
+					Level:     lvl,
+					Text:      text,
+					Hex:       hex.EncodeToString(frame.Payload),
+				})
+				continue
+			}
+			p.Line(utils.FormatMonitorMessageStyled(p.Style, frame, levels))
 		case chunk := <-link.Raw():
-			if _, err := os.Stdout.Write(chunk); err != nil {
+			if _, err := command.OutOrStdout().Write(chunk); err != nil {
 				return err
 			}
 		case err := <-link.Errors():
 			return err
 		case <-summary.C:
 			if telemetryFrames > 0 {
-				fmt.Printf("[%7.3f s] 遥测 %d 帧（--telemetry 逐帧显示）\n",
-					time.Since(started).Seconds(), telemetryFrames)
+				rateHistory = append(rateHistory, float64(telemetryFrames))
+				if len(rateHistory) > 10 {
+					rateHistory = rateHistory[len(rateHistory)-10:]
+				}
+				if format == ui.FormatJSONL {
+					_ = jsonEnc.Encode(struct {
+						Event  string  `json:"event"`
+						Sec    float64 `json:"elapsedSec"`
+						Frames int     `json:"telemetryFrames"`
+					}{"telemetry_summary", time.Since(started).Seconds(), telemetryFrames})
+				} else if p.Style.Color {
+					spark := ui.Sparkline(rateHistory)
+					p.Line(fmt.Sprintf("%s %s  %s  %s",
+						p.Style.Dim(fmt.Sprintf("[%7.3f s]", time.Since(started).Seconds())),
+						p.Style.BrightCyan(fmt.Sprintf("遥测 %4d Hz", telemetryFrames)),
+						p.Style.BrightGreen(spark),
+						p.Style.Dim("（--telemetry 逐帧显示）"),
+					))
+				} else {
+					p.Line(fmt.Sprintf("[%7.3f s] 遥测 %d 帧（--telemetry 逐帧显示）",
+						time.Since(started).Seconds(), telemetryFrames))
+				}
 				telemetryFrames = 0
 			}
 		case <-deadline:
+			printExitSummary()
 			return nil
 		case <-ctx.Done():
+			printExitSummary()
 			return nil
 		}
 	}

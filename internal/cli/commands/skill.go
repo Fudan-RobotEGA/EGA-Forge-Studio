@@ -11,6 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"egaforge/studio/internal/cli/ui"
 	"egaforge/studio/internal/cli/utils"
 	"egaforge/studio/internal/config"
 	"egaforge/studio/internal/migrate"
@@ -138,10 +139,11 @@ func runSkill(out io.Writer, settings *utils.Options, op string, args []string, 
 	if err != nil {
 		return err
 	}
-	machine := settings.Format == "json" || settings.Format == "jsonl"
-	if !machine && settings.Format != "" && settings.Format != "human" {
-		return fmt.Errorf("未知输出格式 %q", settings.Format)
+	format, err := ui.ParseFormat(settings.Format, "ega skill "+op, ui.FormatHuman, ui.FormatJSON, ui.FormatJSONL)
+	if err != nil {
+		return err
 	}
+	machine := format == ui.FormatJSON || format == ui.FormatJSONL
 	preview := opts.dryRun || opts.check
 	if project.Root == "" && op != "list" && op != "info" {
 		return errors.New("请在 Forge 工程中执行，或使用 --root 指定工程根目录")
@@ -183,6 +185,7 @@ func runSkill(out io.Writer, settings *utils.Options, op string, args []string, 
 			return err
 		}
 	}
+	pr := ui.NewWithWriters(out, out)
 	applied := false
 	if plan.HasChanges() && !preview {
 		if !opts.yes {
@@ -190,13 +193,14 @@ func runSkill(out io.Writer, settings *utils.Options, op string, args []string, 
 			if machine {
 				return errors.New(hint)
 			}
-			fmt.Fprintln(out)
-			ok, err := confirmAction("确认执行以上操作？[y/N] ", hint)
+			pr.Blank()
+			ok, err := confirmAction(out, "确认执行以上操作？[y/N] ", hint)
 			if err != nil {
 				return err
 			}
 			if !ok {
-				fmt.Fprintf(out, "\n%s\n", utils.FormatStatus("INFO", "已取消操作。"))
+				pr.Blank()
+				pr.Status(ui.StatusInfo, "已取消操作。")
 				return nil
 			}
 		}
@@ -209,12 +213,14 @@ func runSkill(out io.Writer, settings *utils.Options, op string, args []string, 
 		return encodeSkills(out, settings.Format, plan, preview, applied)
 	}
 	if applied {
-		fmt.Fprintf(out, "\n%s\n", utils.FormatStatus("OK", "操作完成，已更新 .agents/ega-skills.lock。"))
+		pr.Blank()
+		pr.Status(ui.StatusOK, "操作完成，已更新 .agents/ega-skills.lock。")
 		if project.Legacy {
-			fmt.Fprintln(out, utils.FormatStatus("INFO", "正式迁移前请先检查并提交 .agents/ 的改动，保持 Git 工作区干净。"))
+			pr.Status(ui.StatusInfo, "正式迁移前请先检查并提交 .agents/ 的改动，保持 Git 工作区干净。")
 		}
 	} else if preview {
-		fmt.Fprintf(out, "\n%s\n", utils.FormatStatus("INFO", "以上为预览结果，未修改任何文件。"))
+		pr.Blank()
+		pr.Status(ui.StatusInfo, "以上为预览结果，未修改任何文件。")
 	}
 	return nil
 }
@@ -242,8 +248,9 @@ func encodeSkills(out io.Writer, format string, plan *skill.Plan, preview, appli
 }
 
 func printSkills(out io.Writer, plan *skill.Plan, op string, showedProgress bool) {
+	p := ui.NewWithWriters(out, out)
 	if showedProgress {
-		fmt.Fprintln(out)
+		p.Blank()
 	}
 	if op == "info" {
 		r := plan.Rows[0]
@@ -252,40 +259,47 @@ func printSkills(out io.Writer, plan *skill.Plan, op string, showedProgress bool
 		if e.SupportsLegacy {
 			legacy = "是"
 		}
-		fmt.Fprintf(out, "%s  %s · %s\n%s\n\n", r.Name, e.Version, e.Title, e.Description)
-		printSkillField(out, "仓库版本", plan.Release)
-		printSkillField(out, "最低 CLI", firstNonEmpty(e.MinCLI, "-"))
-		printSkillField(out, "最低 Forge", firstNonEmpty(e.MinForge, "-"))
-		printSkillField(out, "支持旧版工程", legacy)
+		p.TitleBar(r.Name+"  "+e.Version, e.Title)
+		if e.Description != "" {
+			p.Line("  " + e.Description)
+			p.Blank()
+		}
+		pairs := [][2]string{
+			{"仓库版本", plan.Release},
+			{"最低 CLI", firstNonEmpty(e.MinCLI, "-")},
+			{"最低 Forge", firstNonEmpty(e.MinForge, "-")},
+			{"支持旧版工程", legacy},
+		}
 		if !plan.CatalogOnly {
 			state := r.Message
 			if r.Installed != "" {
 				state += "（" + r.Installed + "）"
 			}
-			printSkillField(out, "本地状态", state)
+			pairs = append(pairs, [2]string{"本地状态", state})
 		} else if r.Message != "" {
-			printSkillField(out, "兼容要求", r.Message)
+			pairs = append(pairs, [2]string{"兼容要求", r.Message})
 		}
+		p.KV(pairs)
 		return
 	}
 	hasHeader := false
 	if plan.CatalogOnly {
-		fmt.Fprintln(out, utils.FormatStatus("INFO", "当前不在 Forge 工程内，仅浏览仓库目录（指定 --root 可查看安装状态）"))
+		p.Status(ui.StatusInfo, "当前不在 Forge 工程内，仅浏览仓库目录（指定 --root 可查看安装状态）")
 		hasHeader = true
 	}
 	if plan.Release != "" && !showedProgress {
-		fmt.Fprintln(out, "仓库版本："+plan.Release)
+		p.Line(p.Style.Dim("仓库版本：") + plan.Release)
 		hasHeader = true
 	}
 	if len(plan.Rows) == 0 {
 		if hasHeader {
-			fmt.Fprintln(out)
+			p.Blank()
 		}
-		fmt.Fprintln(out, utils.FormatStatus("INFO", "当前工程尚未安装 Skill，运行 ega skill list --all 查看可用列表。"))
+		p.Status(ui.StatusInfo, "当前工程尚未安装 Skill，运行 ega skill list --all 查看可用列表。")
 		return
 	}
 	if hasHeader {
-		fmt.Fprintln(out)
+		p.Blank()
 	}
 	skipped := plan.Skipped()
 	showStatus := !plan.CatalogOnly || len(skipped) > 0
@@ -310,7 +324,7 @@ func printSkills(out io.Writer, plan *skill.Plan, op string, showedProgress bool
 	actions := map[string]string{"install": "安装", "update": "更新", "remove": "卸载"}
 	var rows [][]string
 	for _, r := range plan.Rows {
-		row := []string{r.Name}
+		row := []string{p.Style.Bold(r.Name)}
 		if !plan.CatalogOnly {
 			row = append(row, firstNonEmpty(r.Installed, "-"))
 		}
@@ -319,7 +333,7 @@ func printSkills(out io.Writer, plan *skill.Plan, op string, showedProgress bool
 			if r.Available != nil {
 				version = r.Available.Version
 			}
-			row = append(row, version)
+			row = append(row, p.Style.Cyan(version))
 		}
 		if showStatus {
 			row = append(row, r.Message)
@@ -334,28 +348,19 @@ func printSkills(out io.Writer, plan *skill.Plan, op string, showedProgress bool
 		if showAction {
 			action := firstNonEmpty(actions[r.Action], "无变化")
 			if r.Result == "skipped" {
-				action = "跳过"
+				action = p.Style.Dim("跳过")
+			} else if r.Action == "install" || r.Action == "update" {
+				action = p.Style.BrightGreen(action)
+			} else if r.Action == "remove" {
+				action = p.Style.BrightRed(action)
 			}
 			row = append(row, action)
 		}
 		rows = append(rows, row)
 	}
-	fmt.Fprintln(out, utils.FormatTable(headers, rows))
+	p.Table(headers, rows, ui.TableOptions{})
 	if showAction && len(skipped) > 0 {
-		fmt.Fprintln(out)
-		fmt.Fprintln(out, utils.FormatStatus("WARN", fmt.Sprintf("已跳过 %d 项：%s", len(skipped), strings.Join(skipped, "；"))))
+		p.Blank()
+		p.Status(ui.StatusWarn, fmt.Sprintf("已跳过 %d 项：%s", len(skipped), strings.Join(skipped, "；")))
 	}
-}
-
-func printSkillField(out io.Writer, label, value string) {
-	width := 0
-	for _, r := range label {
-		if r > 127 {
-			width += 2
-		} else {
-			width++
-		}
-	}
-	pad := max(2, 14-width)
-	fmt.Fprintf(out, "  %s%s%s\n", label, strings.Repeat(" ", pad), value)
 }

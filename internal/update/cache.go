@@ -11,10 +11,14 @@ import (
 
 // Entry 的 CheckedAt 是最近一次尝试时间。失败时保留上一次成功结果及其时间。
 type Entry struct {
-	CheckedAt int64  `json:"checkedAt"`
-	Latest    string `json:"latest,omitempty"`
-	SuccessAt int64  `json:"successAt,omitempty"`
-	Failed    bool   `json:"failed,omitempty"`
+	CheckedAt       int64    `json:"checkedAt"`
+	Latest          string   `json:"latest,omitempty"`
+	SuccessAt       int64    `json:"successAt,omitempty"`
+	Failed          bool     `json:"failed,omitempty"`
+	Notices         int      `json:"notices,omitempty"`
+	FirstNotifiedAt int64    `json:"firstNotifiedAt,omitempty"`
+	Notes           []string `json:"notes,omitempty"`
+	NotesFor        string   `json:"notesFor,omitempty"`
 }
 
 type State struct {
@@ -81,6 +85,15 @@ func (e Entry) result(latest string, err error, now time.Time) Entry {
 	_, invalid := NormalizeReleaseTag(latest)
 	e.Failed = err != nil || invalid != nil
 	if !e.Failed {
+		if e.Latest != latest {
+			// 上游有更新版本时重置提醒计数，确保新版本首次提醒播完整版。
+			e.Notices = 0
+			e.FirstNotifiedAt = 0
+			if e.NotesFor != latest {
+				e.Notes = nil
+				e.NotesFor = ""
+			}
+		}
 		e.SuccessAt, e.Latest = e.CheckedAt, latest
 	}
 	return e
@@ -93,6 +106,7 @@ type Request struct {
 	Force                    bool
 	Now                      func() time.Time
 	ResolveCLI               func(time.Duration) (string, error)
+	ResolveCLINotes          func(string, time.Duration) []string
 	ResolveForge             func(string, string, time.Duration) (string, error)
 }
 
@@ -121,6 +135,18 @@ func Check(req Request) State {
 			}
 			tag, err := resolve(timeout)
 			cli = cli.result(tag, err, now())
+			if !cli.Failed && cli.Latest != "" && cli.NotesFor != cli.Latest {
+				fetchNotes := req.ResolveCLINotes
+				if fetchNotes == nil && req.ResolveCLI == nil {
+					fetchNotes = FetchCLIReleaseNotes
+				}
+				if fetchNotes != nil {
+					if notes := fetchNotes(cli.Latest, 3*time.Second); len(notes) > 0 {
+						cli.Notes = notes
+						cli.NotesFor = cli.Latest
+					}
+				}
+			}
 		})
 	}
 	if doForge {

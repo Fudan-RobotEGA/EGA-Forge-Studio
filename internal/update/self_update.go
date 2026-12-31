@@ -312,6 +312,7 @@ type SelfUpdateAssetOptions struct {
 	CacheDir     string
 	GOOS         string
 	SmokeVersion bool
+	OnProgress   func(downloaded, total int64)
 }
 
 // DownloadAndInstallSelfUpdate 下载、校验并原子替换单个二进制资产。
@@ -336,7 +337,7 @@ func DownloadAndInstallSelfUpdate(opts SelfUpdateAssetOptions) error {
 	defer func() { _ = os.Remove(staged) }()
 
 	url := fmt.Sprintf("%s/%s/%s", selfUpdateDownloadBase, opts.Tag, opts.AssetName)
-	if err := downloadSelfUpdateFile(url, staged); err != nil {
+	if err := downloadSelfUpdateFile(url, staged, opts.OnProgress); err != nil {
 		return err
 	}
 	if err := verifyFileSHA256(staged, opts.ExpectedHash); err != nil {
@@ -380,7 +381,25 @@ func DownloadAndInstallSelfUpdate(opts SelfUpdateAssetOptions) error {
 	return nil
 }
 
-func downloadSelfUpdateFile(url, destination string) error {
+type progressReader struct {
+	r          io.Reader
+	total      int64
+	downloaded int64
+	onProgress func(downloaded, total int64)
+}
+
+func (p *progressReader) Read(buf []byte) (int, error) {
+	n, err := p.r.Read(buf)
+	if n > 0 {
+		p.downloaded += int64(n)
+		if p.onProgress != nil {
+			p.onProgress(p.downloaded, p.total)
+		}
+	}
+	return n, err
+}
+
+func downloadSelfUpdateFile(url, destination string, onProgress func(downloaded, total int64)) error {
 	client := &http.Client{Timeout: selfUpdateHTTPTimeout}
 	request, err := http.NewRequest(http.MethodGet, url, nil)
 	if err != nil {
@@ -395,7 +414,12 @@ func downloadSelfUpdateFile(url, destination string) error {
 	if response.StatusCode != http.StatusOK {
 		return fmt.Errorf("下载 %s 失败：HTTP %d", url, response.StatusCode)
 	}
-	return writeBody(response.Body, destination)
+	var reader io.Reader = response.Body
+	if onProgress != nil {
+		onProgress(0, response.ContentLength)
+		reader = &progressReader{r: response.Body, total: response.ContentLength, onProgress: onProgress}
+	}
+	return writeBody(reader, destination)
 }
 
 func verifyFileSHA256(path, expected string) error {

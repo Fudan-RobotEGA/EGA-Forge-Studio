@@ -254,3 +254,34 @@ func TestBackgroundCheckFailureBackoffAndRecordRefresh(t *testing.T) {
 		t.Fatalf("刷新缓存到当前版本后不应再提示或拉起检查：spawned=%v, stderr=%q", spawned, stderr.String())
 	}
 }
+
+func TestNotifyIncrementsNoticeCountInCache(t *testing.T) {
+	home := t.TempDir()
+	now := time.Date(2026, 12, 31, 14, 0, 0, 0, time.UTC)
+	cacheFile, err := update.CacheFile(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	update.Write(cacheFile, update.State{
+		CLI: update.Entry{
+			CheckedAt: now.Add(-10 * time.Minute).UnixMilli(),
+			Latest:    "v0.9.0",
+			Notes:     []string{"## v0.9.0", "- 更新测试"},
+			NotesFor:  "v0.9.0",
+		},
+	})
+	for want := 1; want <= 3; want++ {
+		var stderr bytes.Buffer
+		NotifyAndRefreshUpdates(UpdateCheckOptions{
+			CLIVersion: "0.8.2",
+			HomeDir:    home,
+			Stderr:     &stderr,
+			Now:        func() time.Time { return now },
+			Spawn:      func(_ []string) error { return nil },
+		})
+		got := update.Read(cacheFile).CLI
+		if got.Notices != want || got.FirstNotifiedAt == 0 {
+			t.Fatalf("第 %d 次提醒后缓存计数异常：%+v", want, got)
+		}
+	}
+}

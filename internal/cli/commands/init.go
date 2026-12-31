@@ -13,6 +13,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"egaforge/studio/internal/cli/ui"
 	"egaforge/studio/internal/cli/utils"
 	"egaforge/studio/internal/config"
 	"egaforge/studio/internal/doctor"
@@ -29,6 +30,9 @@ func NewInitCommand(settings *utils.Options) *cobra.Command {
 		Args:    cobra.MaximumNArgs(1),
 		Example: "  ega init\n  ega init RM2027_Infantry_Chassis --yes\n  ega init --upstream ../EGA-Forge --version v0.5.0\n  ega init --publish",
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if _, err := ui.ParseFormat(settings.Format, "ega init", ui.FormatHuman); err != nil {
+				return err
+			}
 			run := opts
 			run.TargetDir = settings.Root
 			if len(args) > 0 {
@@ -150,14 +154,15 @@ func runInit(out io.Writer, in io.Reader, settings *utils.Options, opts initComm
 			}
 		}
 	}
+	pr := ui.NewWithWriters(out, out)
 	p := initPrompt{out: out, in: bufio.NewReader(in)}
 	var files []string
 	if st.Mode == projectinit.ModeRobot {
-		fmt.Fprintln(out, utils.FormatStatus("INFO", fmt.Sprintf("当前目录已是机器人项目：%s（框架版本 %s，默认目标 %s），无需重复初始化。", st.Manifest.Project.Name, st.Manifest.Forge.Version, st.Manifest.Targets.Default)))
+		pr.Status(ui.StatusInfo, fmt.Sprintf("当前目录已是机器人项目：%s（框架版本 %s，默认目标 %s），无需重复初始化。", st.Manifest.Project.Name, st.Manifest.Forge.Version, st.Manifest.Targets.Default))
 	} else {
 		files, err = initializeLocal(p, st, settings.CLIVersion, opts)
 		if errors.Is(err, errInitCanceled) {
-			fmt.Fprintln(out, utils.FormatStatus("INFO", "已取消初始化。"))
+			pr.Status(ui.StatusInfo, "已取消初始化。")
 			return nil
 		}
 		if err != nil {
@@ -169,7 +174,7 @@ func runInit(out io.Writer, in io.Reader, settings *utils.Options, opts initComm
 	}
 	err = publishInit(p, st, opts, files)
 	if errors.Is(err, errInitCanceled) {
-		fmt.Fprintln(out, utils.FormatStatus("INFO", "已取消发布，保留本地项目。"))
+		pr.Status(ui.StatusInfo, "已取消发布，保留本地项目。")
 		return nil
 	}
 	return err
@@ -298,8 +303,19 @@ func initializeLocal(p initPrompt, st *projectinit.DirStatus, cliVersion string,
 	if opts.NoGenerate {
 		generated = "已跳过"
 	}
-	fmt.Fprintf(p.out, "\n%s\n  项目名称：%s\n  项目目录：%s\n  项目类型：%s\n  框架版本：%s\n  MCU 型号：%s\n  默认目标：%s\n  代码生成：%s\n  Git 仓库：%s\n",
-		utils.FormatStatus("OK", "项目初始化完成"), m.Project.Name, st.Root, m.Project.Type, m.Forge.Version, m.Project.MCU, m.Targets.Default, generated, gitStatus)
+	pr := ui.NewWithWriters(p.out, p.out)
+	pr.Blank()
+	pr.Status(ui.StatusOK, "项目初始化完成")
+	pr.KV([][2]string{
+		{"项目名称", pr.Style.Bold(m.Project.Name)},
+		{"项目目录", st.Root},
+		{"项目类型", m.Project.Type},
+		{"框架版本", pr.Style.BrightCyan(m.Forge.Version)},
+		{"MCU 型号", m.Project.MCU},
+		{"默认目标", m.Targets.Default},
+		{"代码生成", generated},
+		{"Git 仓库", gitStatus},
+	})
 	return files, nil
 }
 
@@ -307,11 +323,14 @@ func fetchInitTemplate(out io.Writer, upstream, version string) (string, string,
 	if err := doctor.RequireTools(doctor.ToolCategorySync); err != nil {
 		return "", "", err
 	}
-	fmt.Fprintln(out, utils.FormatStatus("INFO", "正在查询 EGA-Forge 稳定版本..."))
+	pr := ui.NewWithWriters(out, out)
+	sp := pr.StartSpinner("正在查询 EGA-Forge 稳定版本...")
 	tags, err := listStableTagsWithin(".", upstream, updateGitTimeout)
 	if err != nil {
+		sp.Stop(ui.StatusError, "查询 EGA-Forge 稳定版本失败")
 		return "", "", err
 	}
+	sp.Stop("", "")
 	if len(tags) == 0 {
 		return "", "", errors.New("上游仓库没有可用的稳定版本标签")
 	}
@@ -322,9 +341,14 @@ func fetchInitTemplate(out io.Writer, upstream, version string) (string, string,
 	if compareVersionTags(tag, versionTag{minor: 5}) < 0 {
 		return "", "", errors.New("初始化需要 v0.5.0 或更新的模板")
 	}
-	fmt.Fprintln(out, utils.FormatStatus("INFO", fmt.Sprintf("正在获取模板 %s...", tag.name)))
+	fetchSp := pr.StartSpinner(fmt.Sprintf("正在获取模板 %s...", tag.name))
 	stage, err := fetchUpstreamTagToTemp(upstream, tag.name)
-	return stage, tag.name, err
+	if err != nil {
+		fetchSp.Stop(ui.StatusError, fmt.Sprintf("获取模板 %s 失败", tag.name))
+		return "", "", err
+	}
+	fetchSp.Stop(ui.StatusOK, fmt.Sprintf("已获取模板 %s", pr.Style.BrightCyan(tag.name)))
+	return stage, tag.name, nil
 }
 
 func generateInitTarget(p initPrompt, m *config.Manifest, adopt, interactive bool) ([]string, error) {

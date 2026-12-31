@@ -2,13 +2,13 @@
 package cli
 
 import (
-	"fmt"
 	"os"
 	"strings"
 
 	"github.com/spf13/cobra"
 
 	"egaforge/studio/internal/cli/commands"
+	"egaforge/studio/internal/cli/ui"
 	"egaforge/studio/internal/cli/utils"
 	"egaforge/studio/internal/update"
 )
@@ -20,14 +20,14 @@ func Execute(version string) int {
 	root.PersistentPreRun = func(cmd *cobra.Command, _ []string) {
 		// 只读命令和 init 的目录预检不触发清理。
 		switch topLevelCommand(cmd) {
-		case "doctor", "version", "init", "skill", "__check-update":
+		case "doctor", "version", "init", "skill", "__check-update", "__preview":
 			return
 		}
 		update.CleanupOldExecutable()
 	}
 	executed, err := root.ExecuteC()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, utils.FormatStatus("ERROR", err.Error()))
+		ui.RenderError(os.Stderr, settings.Format, err)
 		return 1
 	}
 	checkForUpdateAfterCommand(settings, executed)
@@ -48,13 +48,17 @@ func checkForUpdateAfterCommand(settings *utils.Options, executed *cobra.Command
 	if settings.SkipUpdateCheck || os.Getenv("EGA_NO_UPDATE_CHECK") == "1" {
 		return
 	}
-	// 输出被重定向时没人看到提示（CI、脚本、GUI 采集日志），不触发提示与后台刷新。
-	if !utils.StdoutIsTTY() {
+	// 非 human 格式或 stderr 未连接终端（CI、管道、GUI 采集日志）时不触发提示与刷屏。
+	format := strings.ToLower(strings.TrimSpace(settings.Format))
+	if format != "" && format != "human" {
+		return
+	}
+	if !ui.StderrIsTTY() {
 		return
 	}
 	if executed != nil {
 		switch topLevelCommand(executed) {
-		case "studio", "sync", "update", "migrate", "skill", "init", "help", "completion", "doctor", "version", "__check-update":
+		case "studio", "sync", "update", "migrate", "skill", "init", "help", "completion", "doctor", "version", "__check-update", "__preview":
 			return
 		}
 	}
@@ -78,10 +82,10 @@ func newRootCommand(settings *utils.Options, version string) *cobra.Command {
 	root.PersistentFlags().StringVar(&settings.Format, "format", "human", "输出格式：human、json 或 jsonl")
 	root.PersistentFlags().BoolVar(&settings.SkipUpdateCheck, "no-update-check", false, "本次跳过版本检查")
 	root.AddCommand(
-		commands.NewCompletionCommand(),
-		commands.NewVersionCommand(version),
+		commands.NewCompletionCommand(settings),
+		commands.NewVersionCommand(settings, version),
 		commands.NewStudioCommand(settings),
-		commands.NewUpdateCommand(version),
+		commands.NewUpdateCommand(settings, version),
 		commands.NewInitCommand(settings),
 		commands.NewSyncCommand(settings),
 		commands.NewSkillCommand(settings),
@@ -93,11 +97,26 @@ func newRootCommand(settings *utils.Options, version string) *cobra.Command {
 		commands.NewFirmwareCommand(settings),
 		commands.NewDoctorCommand(settings),
 		commands.NewBackgroundUpdateCheckCommand(),
+		commands.NewPreviewCommand(settings),
 	)
 	root.InitDefaultHelpCmd()
 	root.SetUsageTemplate(strings.ReplaceAll(root.UsageTemplate(),
 		`Use "{{.CommandPath}} [command] --help" for more information about a command.`,
 		`运行 "{{.CommandPath}} [command] --help" 查看命令的详细说明。`))
+
+	// 在彩色 TTY 下为根命令帮助顶部加紧凑渐变 Logo，非 TTY/测试保持纯净。
+	defaultHelp := root.HelpFunc()
+	root.SetHelpFunc(func(cmd *cobra.Command, args []string) {
+		if cmd == root {
+			p := ui.New(cmd)
+			if p.Style.Color {
+				p.Line(p.Style.EGALogo())
+				p.Line("  " + p.Style.Dim("EGA-Forge Host CLI "+version))
+				p.Blank()
+			}
+		}
+		defaultHelp(cmd, args)
+	})
 	localizeHelp(root)
 	return root
 }

@@ -13,6 +13,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"egaforge/studio/internal/cli/ui"
 	"egaforge/studio/internal/cli/utils"
 	"egaforge/studio/internal/config"
 	"egaforge/studio/internal/protocol"
@@ -34,6 +35,9 @@ func newDebugRecordCommand(settings *utils.Options) *cobra.Command {
 			"首列 time_us 是设备上电后的微秒计时（不是主机时间，重启后归零），\n" +
 			"其后按声明顺序排列字段；日志帧回显到 stderr 而不写入 CSV。",
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if _, err := ui.ParseFormat(settings.Format, "ega debug record", ui.FormatHuman); err != nil {
+				return err
+			}
 			return runRecord(cmd, settings, flags, messageID, output, duration,
 				tickField, stallWarning)
 		},
@@ -109,8 +113,9 @@ func runRecord(command *cobra.Command, settings *utils.Options,
 	}
 	defer func() { _ = link.Close() }()
 
-	fmt.Fprintf(os.Stderr, "记录遥测: 消息 0x%02x, 载荷 %d 字节, 字段 %s\n",
-		wanted, payloadSize, describeFields(fields))
+	p := ui.New(command)
+	p.ErrStatus(ui.StatusInfo, fmt.Sprintf("正在记录遥测：消息 %s，载荷 %d 字节，字段 %s",
+		utils.FormatID(wanted), payloadSize, describeFields(fields)))
 
 	file, err := os.Create(output)
 	if err != nil {
@@ -118,7 +123,7 @@ func runRecord(command *cobra.Command, settings *utils.Options,
 	}
 	defer func() { _ = file.Close() }()
 
-	notes := openSidecar(output + ".log")
+	notes := openSidecar(p, output+".log")
 	defer notes.close()
 
 	writer := csv.NewWriter(file)
@@ -165,7 +170,7 @@ func runRecord(command *cobra.Command, settings *utils.Options,
 			silent, count = stalls.total, stalls.stalls
 		}
 		writer.Flush()
-		reportRecord(output, fields, frames, missing, repeated, invalid,
+		reportRecord(p, output, fields, frames, missing, repeated, invalid,
 			firstTick, previousTick, tickIndex >= 0, count, silent,
 			reboots, link.Stats(), time.Since(started))
 	}
@@ -271,21 +276,22 @@ func runRecord(command *cobra.Command, settings *utils.Options,
 // sidecar 把日志帧与静默提示同时写到 stderr 和 CSV 旁的 .log 文件，
 // 这样一次采集就能自带启动诊断，不必依赖终端是否被保存。
 type sidecar struct {
+	p    *ui.Printer
 	file *os.File
 }
 
 // openSidecar 打开 path 用于追加记录；失败时只提示，不影响 CSV 采集。
-func openSidecar(path string) *sidecar {
+func openSidecar(p *ui.Printer, path string) *sidecar {
 	file, err := os.Create(path)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, utils.FormatStatus("WARN", fmt.Sprintf("无法写日志文件 %s: %v（只回显到终端）", path, err)))
-		return &sidecar{}
+		p.ErrStatus(ui.StatusWarn, fmt.Sprintf("无法写日志文件 %s：%v（只回显到终端）", path, err))
+		return &sidecar{p: p}
 	}
-	return &sidecar{file: file}
+	return &sidecar{p: p, file: file}
 }
 
 func (s *sidecar) write(line string) {
-	fmt.Fprintln(os.Stderr, line)
+	_, _ = fmt.Fprintln(s.p.ErrOut, line)
 	if s.file != nil {
 		if _, err := fmt.Fprintln(s.file, line); err != nil {
 			_ = s.file.Close()
@@ -485,7 +491,7 @@ func describeFields(fields []config.TelemetryField) string {
 	return text
 }
 
-func reportRecord(output string, fields []config.TelemetryField, frames, missing,
+func reportRecord(p *ui.Printer, output string, fields []config.TelemetryField, frames, missing,
 	repeated, invalid int, firstTick, lastTick uint64, hasTick bool,
 	stalls int, silent time.Duration, reboots rebootStats,
 	stats transport.Stats, elapsed time.Duration) {
@@ -497,14 +503,15 @@ func reportRecord(output string, fields []config.TelemetryField, frames, missing
 	if hasTick {
 		tickText = fmt.Sprintf("%d..%d", firstTick, lastTick)
 	}
-	fmt.Fprintf(os.Stderr,
-		"记录完成: %s\n  帧数 %d, 采样率 %.1f Hz, 时长 %.1f s\n  "+
-			"缺帧 %d, 重复 %d, 无效帧 %d, 解析错误 %d, 链路丢弃 %d\n  "+
-			"静默 %d 次, 累计 %.1f s\n  "+
-			"设备重启 %d 次, 空窗合计 %.1f s, 最长 %.1f s\n  "+
-			"周期序号 %s\n  字段 %s\n",
-		output, frames, rate, elapsed.Seconds(), missing, repeated, invalid,
-		stats.ParserErrors, stats.DroppedFrames, stalls, silent.Seconds(),
-		reboots.count, reboots.total.Seconds(), reboots.max.Seconds(),
-		tickText, describeFields(fields))
+	errPrinter := ui.NewWithWriters(p.ErrOut, p.ErrOut)
+	errPrinter.Blank()
+	errPrinter.Status(ui.StatusOK, "遥测记录已完成："+output)
+	errPrinter.KV([][2]string{
+		{"采集概要", fmt.Sprintf("帧数 %d · 采样率 %.1f Hz · 时长 %.1f s", frames, rate, elapsed.Seconds())},
+		{"帧完整性", fmt.Sprintf("缺帧 %d · 重复 %d · 无效 %d · 解析错误 %d · 链路丢弃 %d", missing, repeated, invalid, stats.ParserErrors, stats.DroppedFrames)},
+		{"链路静默", fmt.Sprintf("%d 次（累计 %.1f s）", stalls, silent.Seconds())},
+		{"设备重启", fmt.Sprintf("%d 次（空窗合计 %.1f s，最长 %.1f s）", reboots.count, reboots.total.Seconds(), reboots.max.Seconds())},
+		{"周期序号", tickText},
+		{"字段列表", describeFields(fields)},
+	})
 }

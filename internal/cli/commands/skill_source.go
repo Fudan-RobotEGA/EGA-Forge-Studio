@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"egaforge/studio/internal/cli/utils"
+	"egaforge/studio/internal/cli/ui"
 	"egaforge/studio/internal/skill"
 )
 
@@ -28,10 +28,22 @@ func loadSkillRelease(upstream, requested string, progress io.Writer) (*skill.Re
 		}
 		url = dir
 	}
+	var pr *ui.Printer
 	if progress != nil {
-		fmt.Fprintln(progress, utils.FormatStatus("INFO", "正在查询 Skills 仓库稳定版本..."))
+		pr = ui.NewWithWriters(progress, progress)
+	}
+	var tagSp *ui.Spinner
+	if pr != nil {
+		tagSp = pr.StartSpinner("正在查询 Skills 仓库稳定版本...")
 	}
 	tags, err := listStableTagsWithin(os.TempDir(), url, updateGitTimeout)
+	if tagSp != nil {
+		if err != nil {
+			tagSp.Stop(ui.StatusError, "查询 Skills 仓库失败")
+		} else {
+			tagSp.Stop("", "")
+		}
+	}
 	if err != nil {
 		return nil, nil, fmt.Errorf("查询 Skills 仓库 %s 失败：%w", url, err)
 	}
@@ -42,10 +54,18 @@ func loadSkillRelease(upstream, requested string, progress io.Writer) (*skill.Re
 	if err != nil {
 		return nil, nil, err
 	}
-	if progress != nil {
-		fmt.Fprintln(progress, utils.FormatStatus("INFO", fmt.Sprintf("正在拉取 Skills 仓库 %s...", tag.name)))
+	var pullSp *ui.Spinner
+	if pr != nil {
+		pullSp = pr.StartSpinner(fmt.Sprintf("正在拉取 Skills 仓库 %s...", tag.name))
 	}
 	dir, err := fetchUpstreamTagToTemp(url, tag.name)
+	if pullSp != nil {
+		if err != nil {
+			pullSp.Stop(ui.StatusError, fmt.Sprintf("拉取 Skills 仓库 %s 失败", tag.name))
+		} else {
+			pullSp.Stop(ui.StatusOK, fmt.Sprintf("已加载 Skills 仓库 %s", pr.Style.BrightCyan(tag.name)))
+		}
+	}
 	if err != nil {
 		return nil, nil, err
 	}

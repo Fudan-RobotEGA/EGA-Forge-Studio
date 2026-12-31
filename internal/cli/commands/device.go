@@ -1,12 +1,11 @@
 package commands
 
 import (
-	"encoding/json"
 	"fmt"
-	"os"
 
 	"github.com/spf13/cobra"
 
+	"egaforge/studio/internal/cli/ui"
 	"egaforge/studio/internal/cli/utils"
 	"egaforge/studio/internal/transport"
 )
@@ -20,31 +19,36 @@ func NewDeviceCommand(settings *utils.Options) *cobra.Command {
 	device.AddCommand(&cobra.Command{
 		Use:   "ports",
 		Short: "列出系统发现的串口及设备信息",
-		RunE: func(_ *cobra.Command, _ []string) error {
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			format, err := ui.ParseFormat(settings.Format, "ega device ports", ui.FormatHuman, ui.FormatJSON, ui.FormatJSONL)
+			if err != nil {
+				return err
+			}
 			ports, err := transport.ListPorts()
 			if err != nil {
 				return err
 			}
-			switch settings.Format {
-			case "json", "jsonl":
-				encoder := json.NewEncoder(os.Stdout)
-				if settings.Format == "json" {
-					encoder.SetIndent("", "  ")
-				}
-				return encoder.Encode(ports)
-			case "human":
+			switch format {
+			case ui.FormatJSON:
+				return ui.WriteJSON(cmd.OutOrStdout(), ports)
+			case ui.FormatJSONL:
+				return ui.WriteJSONL(cmd.OutOrStdout(), ports)
+			default:
+				p := ui.New(cmd)
 				if len(ports) == 0 {
-					fmt.Println(utils.FormatStatus("INFO", "未发现串口设备"))
+					p.Status(ui.StatusInfo, "当前没有发现可用串口设备")
+					p.Hint("请检查 USB 线缆连接或串口驱动后重试")
 					return nil
 				}
 				rows := make([][]string, 0, len(ports))
-				for _, port := range ports {
-					rows = append(rows, []string{port.Path})
+				for i, port := range ports {
+					rows = append(rows, []string{fmt.Sprintf("%d", i+1), p.Style.BrightCyan(port.Path)})
 				}
-				fmt.Println(utils.FormatTable([]string{"端口"}, rows))
+				p.Table([]string{"#", "端口"}, rows, ui.TableOptions{
+					RightAlign: map[int]bool{0: true},
+				})
 				return nil
-			default:
-				return fmt.Errorf("未知输出格式: %s", settings.Format)
 			}
 		},
 	})

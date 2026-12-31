@@ -5,84 +5,175 @@ import (
 	"io"
 	"strings"
 
-	"egaforge/studio/internal/cli/utils"
+	"egaforge/studio/internal/cli/ui"
 	"egaforge/studio/internal/doctor"
 )
 
 const doctorSeparator = "──────────────────────────────────────────────────"
 
 type doctorPrinter struct {
-	w               io.Writer
+	p               *ui.Printer
 	verbose         bool
 	multipleTargets bool
 	hints           map[string]bool
 }
 
-func (p doctorPrinter) row(status doctor.Status, name, result string) {
-	first, rest, more := strings.Cut(result, "\n")
-	fmt.Fprintln(p.w, "  "+utils.FormatCheck(string(status), name, first))
-	if more {
-		p.detail(rest)
+func doctorToUIStatus(st doctor.Status) ui.Status {
+	switch st {
+	case doctor.OK:
+		return ui.StatusOK
+	case doctor.Warn:
+		return ui.StatusWarn
+	case doctor.Error:
+		return ui.StatusError
+	case doctor.Skip:
+		return ui.StatusSkip
+	default:
+		return ui.StatusInfo
 	}
 }
 
-func (p doctorPrinter) codeRow(status doctor.Status, target, name, result string) {
-	if p.multipleTargets && target != "" {
+func (dp doctorPrinter) row(status doctor.Status, name, result string) {
+	first, rest, more := strings.Cut(result, "\n")
+	st := doctorToUIStatus(status)
+	if dp.p.Style.Color {
+		if status == doctor.Error {
+			first = dp.p.Style.Red(first)
+		} else if status == doctor.Warn {
+			first = dp.p.Style.Yellow(first)
+		} else if status == doctor.Skip {
+			first = dp.p.Style.Dim(first)
+		}
+	}
+	dp.p.CheckRow(st, name, first)
+	if more {
+		dp.detail(rest)
+	}
+}
+
+func (dp doctorPrinter) codeRow(status doctor.Status, target, name, result string) {
+	if dp.multipleTargets && target != "" {
 		result = target + "：" + result
 	}
-	p.row(status, name, result)
+	dp.row(status, name, result)
 }
 
-func (p doctorPrinter) detail(text string) {
-	for _, line := range strings.Split(text, "\n") {
-		fmt.Fprintln(p.w, "           "+line)
+func (dp doctorPrinter) detail(text string) {
+	lines := strings.Split(text, "\n")
+	for i, line := range lines {
+		dp.p.CheckDetail(line, i == len(lines)-1)
 	}
 }
 
-func (p doctorPrinter) hint(text string) {
-	if text == "" || p.hints[text] {
+func (dp doctorPrinter) hint(text string) {
+	if text == "" || dp.hints[text] {
 		return
 	}
-	p.detail("建议：" + text)
-	p.hints[text] = true
+	dp.p.CheckHint(text)
+	dp.hints[text] = true
 }
 
 func printDoctorHumanReport(w io.Writer, report doctorJSONReport, envOnly, verbose bool) {
-	p := doctorPrinter{w: w, verbose: verbose, hints: make(map[string]bool)}
-	fmt.Fprintln(w, "EGA Doctor")
-	fmt.Fprintln(w, doctorSeparator)
+	p := ui.NewWithWriters(w, w)
+	dp := doctorPrinter{p: p, verbose: verbose, hints: make(map[string]bool)}
+
+	if p.Style.Color {
+		p.Line(p.Style.DoctorLogo())
+		p.Blank()
+	} else {
+		p.Line("EGA Doctor")
+		p.Line(doctorSeparator)
+	}
+
 	project := report.Project
+	var summaryPairs [][2]string
 	if project != nil {
-		if project.Name != "" {
-			fmt.Fprintf(w, "项目：%s (%s)\nForge 版本：%s\n", project.Name, project.Type, project.Version)
+		if p.Style.Color && project.Name != "" {
+			p.TitleBar("工程诊断", project.Name+" ("+project.Type+")", "Forge "+project.Version)
+		} else if project.Name != "" {
+			_, _ = fmt.Fprintf(w, "项目：%s (%s)\nForge 版本：%s\n", project.Name, project.Type, project.Version)
 		}
 		if project.Root != "" {
-			fmt.Fprintln(w, "路径："+project.Root)
+			if p.Style.Color {
+				summaryPairs = append(summaryPairs, [2]string{"路径", p.Style.Dim(project.Root)})
+			} else {
+				p.Line("路径：" + project.Root)
+			}
 		}
 		var selected []string
 		for _, t := range project.InspectedTargets {
 			selected = append(selected, t.Name)
 		}
-		p.multipleTargets = len(selected) > 1
+		dp.multipleTargets = len(selected) > 1
 		if len(selected) > 0 {
-			fmt.Fprintln(w, "配置与代码检查目标："+strings.Join(selected, "、"))
+			if p.Style.Color {
+				summaryPairs = append(summaryPairs, [2]string{"检查目标", strings.Join(selected, "、")})
+			} else {
+				p.Line("配置与代码检查目标：" + strings.Join(selected, "、"))
+			}
 		}
 	} else if !envOnly {
-		fmt.Fprintln(w, "未检测到 EGA-Forge 工程，仅检查开发环境。")
+		if p.Style.Color {
+			p.TitleBar("开发环境诊断", "未检测到 EGA-Forge 工程")
+		} else {
+			p.Line("未检测到 EGA-Forge 工程，仅检查开发环境。")
+		}
+	} else if p.Style.Color {
+		p.TitleBar("开发环境诊断", "仅检查本机工具链")
 	}
+
+	// 彩色 TTY 下显示健康度总览进度条
+	s := report.Summary
+	if p.Style.Color {
+		total := s.OK + s.Errors + s.Warnings
+		ratio := 1.0
+		if total > 0 {
+			ratio = float64(s.OK) / float64(total)
+		}
+		barColor := "92"
+		if s.Errors > 0 {
+			barColor = "91"
+		} else if s.Warnings > 0 {
+			barColor = "93"
+		}
+		bar := p.Style.ProgressBar(ratio, 16, barColor)
+		stat := fmt.Sprintf("%s · %s · %s",
+			p.Style.BrightGreen(fmt.Sprintf("%d 通过", s.OK)),
+			p.Style.BrightYellow(fmt.Sprintf("%d 警告", s.Warnings)),
+			p.Style.BrightRed(fmt.Sprintf("%d 错误", s.Errors)),
+		)
+		if s.Skipped > 0 {
+			stat += " · " + p.Style.Dim(fmt.Sprintf("%d 跳过", s.Skipped))
+		}
+		summaryPairs = append(summaryPairs, [2]string{"健康度", bar + "  " + stat})
+		p.KV(summaryPairs)
+	}
+
 	if report.ToolchainReport != nil {
-		p.environment(report)
+		dp.environment(report)
 	}
 	if project != nil {
-		p.project(project)
+		dp.project(project)
 	}
-	s := report.Summary
-	fmt.Fprintln(w, "\n"+doctorSeparator)
-	fmt.Fprintf(w, "诊断完成：%d 个错误，%d 个警告，%d 项跳过\n", s.Errors, s.Warnings, s.Skipped)
+
+	p.Blank()
+	if p.Style.Color {
+		p.Divider()
+		summaryStatus := ui.StatusOK
+		if s.Errors > 0 {
+			summaryStatus = ui.StatusError
+		} else if s.Warnings > 0 {
+			summaryStatus = ui.StatusWarn
+		}
+		p.Status(summaryStatus, fmt.Sprintf("诊断完成：%d 个错误，%d 个警告，%d 项跳过", s.Errors, s.Warnings, s.Skipped))
+	} else {
+		p.Line(doctorSeparator)
+		_, _ = fmt.Fprintf(w, "诊断完成：%d 个错误，%d 个警告，%d 项跳过\n", s.Errors, s.Warnings, s.Skipped)
+	}
 }
 
-func (p doctorPrinter) environment(report doctorJSONReport) {
-	fmt.Fprintln(p.w, "\n开发环境")
+func (dp doctorPrinter) environment(report doctorJSONReport) {
+	dp.p.Section("开发环境")
 	for _, tool := range report.Tools {
 		status, result := doctor.OK, tool.Version
 		if result == "" {
@@ -105,26 +196,32 @@ func (p doctorPrinter) environment(report doctorJSONReport) {
 		if name == "" {
 			name = tool.Name
 		}
-		p.row(status, name, result)
-		if p.verbose && tool.Path != "" {
-			p.detail("路径：" + tool.Path)
+		dp.row(status, name, result)
+		if dp.verbose && tool.Path != "" {
+			dp.detail("路径：" + tool.Path)
 		}
 	}
 	cli := report.CLI
-	p.row(cli.Status, "EGA-CLI", strings.TrimPrefix(cli.Message, "ega "))
-	if p.verbose && cli.Path != "" {
-		p.detail("路径：" + cli.Path)
+	cliMsg := strings.TrimPrefix(cli.Message, "ega ")
+	cliMsg = strings.TrimPrefix(cliMsg, "EGA-CLI ")
+	dp.row(cli.Status, "EGA-CLI", cliMsg)
+	if dp.verbose && cli.Path != "" {
+		dp.detail("路径：" + cli.Path)
 	}
-	p.hint(cli.Hint)
+	dp.hint(cli.Hint)
 	for _, hint := range report.InstallHints {
-		p.detail("安装建议（" + hint.Scope + "）：")
+		dp.detail("安装建议（" + hint.Scope + "）：")
 		for _, cmd := range hint.Commands {
-			p.detail("  " + cmd)
+			if dp.p.Style.Color {
+				dp.p.CheckHint(cmd)
+			} else {
+				dp.detail("  " + cmd)
+			}
 		}
 	}
 }
 
-func (p doctorPrinter) project(r *doctor.Report) {
+func (dp doctorPrinter) project(r *doctor.Report) {
 	groups := make(map[string][]doctor.Check)
 	for _, item := range r.Checks {
 		groups[item.Group] = append(groups[item.Group], item)
@@ -137,11 +234,10 @@ func (p doctorPrinter) project(r *doctor.Report) {
 		if len(items) == 0 {
 			continue
 		}
-		fmt.Fprintln(p.w, "\n"+group.title)
+		dp.p.Section(group.title)
 		if group.key == "sync" && items[0].ID != "sync.skipped" {
-			p.syncRules(r, items[0].ID == "sync.valid")
+			dp.syncRules(r, items[0].ID == "sync.valid")
 		}
-		// 检查器按目标依次产生生成文件和覆盖项，只合并同一目标中的同类项。
 		for len(items) > 0 {
 			first := items[0]
 			kind, _, _ := strings.Cut(first.ID, ".")
@@ -153,23 +249,23 @@ func (p doctorPrinter) project(r *doctor.Report) {
 			}
 			switch kind {
 			case "generated":
-				p.generated(items[:n], r.MatchedFiles[first.Target])
+				dp.generated(items[:n], r.MatchedFiles[first.Target])
 			case "override":
-				p.overrides(items[:n])
+				dp.overrides(items[:n])
 			default:
-				p.check(r, first)
+				dp.check(r, first)
 			}
 			items = items[n:]
 		}
 	}
 }
 
-func (p doctorPrinter) check(r *doctor.Report, c doctor.Check) {
+func (dp doctorPrinter) check(r *doctor.Report, c doctor.Check) {
 	label, result, location := c.Target, c.Message, c.Path
 	switch c.ID {
 	case "manifest.valid":
-		p.row(c.Status, c.Path, "清单有效")
-		p.row(c.Status, "默认目标", r.Default)
+		dp.row(c.Status, c.Path, "清单有效")
+		dp.row(c.Status, "默认目标", r.Default)
 		return
 	case "manifest.cli", "manifest.cli_too_old":
 		label, location = "min_cli", ""
@@ -186,7 +282,7 @@ func (p doctorPrinter) check(r *doctor.Report, c doctor.Check) {
 	case "project.legacy":
 		label, location = "旧版工程", ""
 	case "target.valid":
-		if !p.verbose {
+		if !dp.verbose {
 			location = ""
 		}
 	case "config.valid":
@@ -198,7 +294,7 @@ func (p doctorPrinter) check(r *doctor.Report, c doctor.Check) {
 	case "robot.safety_missing":
 		label = "Robot 安全接口"
 	case "sync.valid":
-		return // 已按规则类型列出统计。
+		return
 	}
 	if label == "" {
 		label, location = location, ""
@@ -207,17 +303,17 @@ func (p doctorPrinter) check(r *doctor.Report, c doctor.Check) {
 		label = "检查结果"
 	}
 	if c.Group == "code" {
-		p.codeRow(c.Status, c.Target, label, result)
+		dp.codeRow(c.Status, c.Target, label, result)
 	} else {
-		p.row(c.Status, label, result)
+		dp.row(c.Status, label, result)
 	}
 	if location != "" {
-		p.detail("位置：" + location)
+		dp.detail("位置：" + location)
 	}
-	p.hint(c.Hint)
+	dp.hint(c.Hint)
 }
 
-func (p doctorPrinter) generated(items []doctor.Check, matched []string) {
+func (dp doctorPrinter) generated(items []doctor.Check, matched []string) {
 	first := items[0]
 	status := first.Status
 	for _, item := range items[1:] {
@@ -235,28 +331,28 @@ func (p doctorPrinter) generated(items []doctor.Check, matched []string) {
 	} else if status == doctor.OK && len(matched) > 0 {
 		result = fmt.Sprintf("%d 个文件与配置一致", len(matched))
 	}
-	p.codeRow(status, first.Target, "生成文件", result)
+	dp.codeRow(status, first.Target, "生成文件", result)
 	if len(items) > 1 {
-		for _, item := range items {
-			p.detail(item.Path + "：" + item.Message)
+		for i, item := range items {
+			dp.p.CheckDetail(item.Path+"："+item.Message, i == len(items)-1 && (!dp.verbose || len(matched) == 0))
 		}
 	} else if status != doctor.OK && first.Path != "" {
-		p.detail("位置：" + first.Path)
+		dp.detail("位置：" + first.Path)
 	}
-	if p.verbose {
-		for _, path := range matched {
-			p.detail(path + "：一致")
+	if dp.verbose {
+		for i, path := range matched {
+			dp.p.CheckDetail(path+"：一致", i == len(matched)-1)
 		}
 	}
 	for _, item := range items {
 		if item.Hint != "" {
-			p.hint(item.Hint)
+			dp.hint(item.Hint)
 			break
 		}
 	}
 }
 
-func (p doctorPrinter) overrides(items []doctor.Check) {
+func (dp doctorPrinter) overrides(items []doctor.Check) {
 	status, applied := doctor.OK, 0
 	for _, item := range items {
 		switch item.Status {
@@ -280,35 +376,39 @@ func (p doctorPrinter) overrides(items []doctor.Check) {
 			result += fmt.Sprintf("，%d 项待确认", len(items)-applied)
 		}
 	}
-	p.codeRow(status, items[0].Target, "CubeMX 生成代码", result)
+	dp.codeRow(status, items[0].Target, "CubeMX 生成代码", result)
+	var visible []doctor.Check
 	for _, item := range items {
-		if p.verbose || item.Status != doctor.OK {
-			p.detail(item.Path + "：" + item.Message)
+		if dp.verbose || item.Status != doctor.OK {
+			visible = append(visible, item)
 		}
+	}
+	for i, item := range visible {
+		dp.p.CheckDetail(item.Path+"："+item.Message, i == len(visible)-1)
 	}
 	for _, item := range items {
 		if item.Hint != "" {
-			p.hint(item.Hint)
+			dp.hint(item.Hint)
 			break
 		}
 	}
 }
 
-func (p doctorPrinter) syncRules(r *doctor.Report, valid bool) {
+func (dp doctorPrinter) syncRules(r *doctor.Report, valid bool) {
 	show := func(label string, paths []string) {
 		if valid {
-			p.row(doctor.OK, label, syncPathSummary(paths))
-			if p.verbose {
-				for _, path := range paths {
-					p.detail(path)
+			dp.row(doctor.OK, label, syncPathSummary(paths))
+			if dp.verbose {
+				for i, path := range paths {
+					dp.p.CheckDetail(path, i == len(paths)-1)
 				}
 			}
 			return
 		}
-		if p.verbose && len(paths) > 0 {
-			fmt.Fprintln(p.w, "  "+label+"：")
+		if dp.verbose && len(paths) > 0 {
+			dp.p.Line("  " + label + "：")
 			for _, path := range paths {
-				fmt.Fprintln(p.w, "    "+path)
+				dp.p.Line("    " + path)
 			}
 		}
 	}
@@ -316,7 +416,6 @@ func (p doctorPrinter) syncRules(r *doctor.Report, valid bool) {
 	show("同步时排除", r.Sync.Exclude)
 }
 
-// 按清单声明统计，通配符可能匹配多个文件，单独列出。
 func syncPathSummary(paths []string) string {
 	if len(paths) == 0 {
 		return "无"

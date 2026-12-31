@@ -1,9 +1,14 @@
 package commands
 
-import "github.com/spf13/cobra"
+import (
+	"github.com/spf13/cobra"
+
+	"egaforge/studio/internal/cli/ui"
+	"egaforge/studio/internal/cli/utils"
+)
 
 // NewCompletionCommand 提供中文帮助，补全脚本仍由 Cobra 生成。
-func NewCompletionCommand() *cobra.Command {
+func NewCompletionCommand(settings *utils.Options) *cobra.Command {
 	command := &cobra.Command{
 		Use:   "completion",
 		Short: "生成命令行自动补全脚本",
@@ -31,6 +36,13 @@ func NewCompletionCommand() *cobra.Command {
 			ValidArgsFunction:     cobra.NoFileCompletions,
 			DisableFlagsInUseLine: shell.name == "bash",
 			RunE: func(cmd *cobra.Command, _ []string) error {
+				rawFmt := "human"
+				if settings != nil {
+					rawFmt = settings.Format
+				}
+				if _, err := ui.ParseFormat(rawFmt, "ega completion "+cmd.Name(), ui.FormatHuman); err != nil {
+					return err
+				}
 				root, out := cmd.Root(), cmd.OutOrStdout()
 				switch cmd.Name() {
 				case "bash":

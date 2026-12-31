@@ -1,7 +1,6 @@
 package commands
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -9,11 +8,13 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"egaforge/studio/internal/cli/ui"
 	"egaforge/studio/internal/cli/utils"
 	"egaforge/studio/internal/doctor"
 )
 
 type doctorSummary struct {
+	OK       int `json:"ok,omitempty"`
 	Errors   int `json:"errors"`
 	Warnings int `json:"warnings"`
 	Skipped  int `json:"skipped"`
@@ -31,6 +32,8 @@ func (r *doctorJSONReport) summarize() {
 	var s doctorSummary
 	count := func(status doctor.Status) {
 		switch status {
+		case doctor.OK:
+			s.OK++
 		case doctor.Error:
 			s.Errors++
 		case doctor.Warn:
@@ -41,12 +44,12 @@ func (r *doctorJSONReport) summarize() {
 	}
 	if r.ToolchainReport != nil {
 		for _, item := range r.Tools {
-			if item.State != doctor.ToolStateOK {
-				if item.Required {
-					s.Errors++
-				} else {
-					s.Warnings++
-				}
+			if item.State == doctor.ToolStateOK {
+				s.OK++
+			} else if item.Required {
+				s.Errors++
+			} else {
+				s.Warnings++
 			}
 		}
 		if r.CLI != nil {
@@ -70,9 +73,9 @@ func NewDoctorCommand(settings *utils.Options) *cobra.Command {
 		Short: "离线检查本机工具链、工程清单、构建目标与代码一致性",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			format := strings.ToLower(settings.Format)
-			if format != "" && format != "human" && format != "json" {
-				return errors.New("doctor 支持 --format human 或 json")
+			format, err := ui.ParseFormat(settings.Format, "ega doctor", ui.FormatHuman, ui.FormatJSON)
+			if err != nil {
+				return err
 			}
 			if envOnly && (projectOnly || all || settings.Target != "") {
 				return errors.New("--env-only 与 --project-only、--target、--all-targets 互斥")
@@ -101,10 +104,8 @@ func NewDoctorCommand(settings *utils.Options) *cobra.Command {
 				})
 			}
 			report.summarize()
-			if format == "json" {
-				encoder := json.NewEncoder(cmd.OutOrStdout())
-				encoder.SetIndent("", "  ")
-				if err := encoder.Encode(report); err != nil {
+			if format == ui.FormatJSON {
+				if err := ui.WriteJSON(cmd.OutOrStdout(), report); err != nil {
 					return err
 				}
 			} else {

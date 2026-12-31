@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"egaforge/studio/internal/cli/ui"
 	"egaforge/studio/internal/cli/utils"
 	"egaforge/studio/internal/update"
 )
@@ -24,6 +25,9 @@ func NewStudioCommand(settings *utils.Options) *cobra.Command {
 		Example: "  ega studio\n  ega studio --demo\n  ega studio --root ./Hero",
 		Args:    cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
+			if _, err := ui.ParseFormat(settings.Format, "ega studio", ui.FormatHuman); err != nil {
+				return err
+			}
 			asset, supported := update.SelfUpdateStudioAsset(runtime.GOOS, runtime.GOARCH)
 			if !supported {
 				return fmt.Errorf("当前平台 %s/%s 暂不提供 EGA-Studio 预编译桌面端", runtime.GOOS, runtime.GOARCH)

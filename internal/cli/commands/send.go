@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"egaforge/studio/internal/cli/ui"
 	"egaforge/studio/internal/cli/utils"
 	"egaforge/studio/internal/protocol"
 )
@@ -23,6 +24,10 @@ func newDebugSendCommand(settings *utils.Options) *cobra.Command {
 		Use:   "send",
 		Short: "发送一条 Debug 协议消息",
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			format, err := ui.ParseFormat(settings.Format, "ega debug send", ui.FormatHuman, ui.FormatJSON)
+			if err != nil {
+				return err
+			}
 			messageID, err := strconv.ParseInt(idText, 0, 32)
 			if err != nil || messageID < 0 || messageID > 0xff {
 				return errors.New("消息 ID 必须是 0x00 到 0xff")
@@ -61,8 +66,21 @@ func newDebugSendCommand(settings *utils.Options) *cobra.Command {
 			if err := link.Send(protocol.BuildRaw(uint8(messageID), payload)); err != nil {
 				return err
 			}
-			fmt.Println(utils.FormatStatus("OK", fmt.Sprintf("Debug TX [ID %s] LEN:%d HEX:%s",
-				utils.FormatID(uint8(messageID)), len(payload), hex.EncodeToString(payload))))
+			hexStr := hex.EncodeToString(payload)
+			if format == ui.FormatJSON {
+				return ui.WriteJSON(cmd.OutOrStdout(), struct {
+					MessageID string `json:"messageId"`
+					Length    int    `json:"length"`
+					Hex       string `json:"hex"`
+				}{utils.FormatID(uint8(messageID)), len(payload), hexStr})
+			}
+			p := ui.New(cmd)
+			detail := fmt.Sprintf("已发送消息 %s（%d 字节", p.Style.Cyan(utils.FormatID(uint8(messageID))), len(payload))
+			if hexStr != "" {
+				detail += "，HEX: " + p.Style.Dim(hexStr)
+			}
+			detail += "）"
+			p.Status(ui.StatusOK, detail)
 			return nil
 		},
 	}

@@ -2,6 +2,7 @@ package update
 
 import (
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -43,7 +44,7 @@ func TestCheckCacheRefreshAndOffline(t *testing.T) {
 	req.Force = true
 	req.ResolveCLI = func(time.Duration) (string, error) { cli++; return "v0.7.0", nil }
 	s = Check(req)
-	if cli != 3 || forge != 4 || s.CLI.Failed || s.CLI.Latest != "v0.7.0" || Read(file).CLI != s.CLI {
+	if cli != 3 || forge != 4 || s.CLI.Failed || s.CLI.Latest != "v0.7.0" || !reflect.DeepEqual(Read(file).CLI, s.CLI) {
 		t.Fatal(s)
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -24,6 +25,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"egaforge/studio/internal/cli/ui"
 	"egaforge/studio/internal/cli/utils"
 	"egaforge/studio/internal/config"
 	"egaforge/studio/internal/doctor"
@@ -49,7 +51,10 @@ func NewSyncCommand(settings *utils.Options) *cobra.Command {
 			"  ega sync --yes",
 			"  ega sync --force",
 		}, "\n"),
-		RunE: func(_ *cobra.Command, arguments []string) error {
+		RunE: func(cmd *cobra.Command, arguments []string) error {
+			if _, err := ui.ParseFormat(settings.Format, "ega sync", ui.FormatHuman); err != nil {
+				return err
+			}
 			manifest, err := utils.ProjectManifest(settings)
 			if err != nil {
 				return err
@@ -66,6 +71,8 @@ func NewSyncCommand(settings *utils.Options) *cobra.Command {
 				Force:            force,
 				RequestedVersion: requested,
 				CLIVersion:       settings.CLIVersion,
+				Out:              cmd.OutOrStdout(),
+				ErrOut:           cmd.ErrOrStderr(),
 			})
 		},
 	}
@@ -79,6 +86,8 @@ type syncOptions struct {
 	Force            bool
 	RequestedVersion string
 	CLIVersion       string
+	Out              io.Writer
+	ErrOut           io.Writer
 }
 
 // gitOutput 是一次 git 调用的原始结果；非零退出码不是 error，由调用方判断。
@@ -170,11 +179,14 @@ func listStableTagsWithin(root, url string, timeout time.Duration) ([]versionTag
 	return tags, nil
 }
 
-func confirmAction(prompt, nonTTYErr string) (bool, error) {
+func confirmAction(out io.Writer, prompt, nonTTYErr string) (bool, error) {
 	if !utils.StdinIsTTY() || !utils.StdoutIsTTY() {
 		return false, errors.New(nonTTYErr)
 	}
-	fmt.Print(prompt)
+	if out == nil {
+		out = os.Stdout
+	}
+	_, _ = fmt.Fprint(out, prompt)
 	line, err := bufio.NewReader(os.Stdin).ReadString('\n')
 	if err != nil && line == "" {
 		return false, nil
@@ -183,8 +195,9 @@ func confirmAction(prompt, nonTTYErr string) (bool, error) {
 	return strings.EqualFold(answer, "y") || strings.EqualFold(answer, "yes"), nil
 }
 
-func promptToSync(tag, current string, managedCount int) (bool, error) {
+func promptToSync(out io.Writer, tag, current string, managedCount int) (bool, error) {
 	return confirmAction(
+		out,
 		fmt.Sprintf("将按 %d 条同步规则把项目从 %s 同步到 %s。继续？[y/N] ", managedCount, current, tag),
 		"非交互终端请使用 `ega sync --yes` 确认同步。",
 	)
@@ -226,11 +239,15 @@ func syncProject(manifest *config.Manifest, opts syncOptions) error {
 		}
 	}
 
+	p := ui.NewWithWriters(opts.Out, opts.ErrOut)
 	url := manifest.UpstreamURL()
+	tagSpinner := p.StartSpinner("正在查询上游 EGA-Forge 稳定版本...")
 	tags, err := listStableTagsWithin(absRoot, url, updateGitTimeout)
 	if err != nil {
+		tagSpinner.Stop(ui.StatusError, "查询上游版本失败")
 		return err
 	}
+	tagSpinner.Stop("", "")
 	if len(tags) == 0 {
 		return fmt.Errorf("上游仓库 %s 没有可用的稳定版本标签。", url)
 	}
@@ -248,10 +265,13 @@ func syncProject(manifest *config.Manifest, opts syncOptions) error {
 		return fmt.Errorf("当前项目版本 %s 已是目标版本或更新版本（目标 %s）；如需强制重拉请加 --force。", manifest.Forge.Version, targetTag.name)
 	}
 
+	fetchSpinner := p.StartSpinner(fmt.Sprintf("正在拉取上游版本 %s...", targetTag.name))
 	stagingDir, err := fetchUpstreamTagToTemp(url, targetTag.name)
 	if err != nil {
+		fetchSpinner.Stop(ui.StatusError, "拉取上游版本失败")
 		return err
 	}
+	fetchSpinner.Stop("", "")
 	defer func() { _ = os.RemoveAll(stagingDir) }()
 
 	manifestPlan, err := planUpstreamManifestSync(manifest, stagingDir, targetTag.name, opts.CLIVersion)
@@ -280,22 +300,25 @@ func syncProject(manifest *config.Manifest, opts syncOptions) error {
 		}
 	}
 
+	if p.Style.Color {
+		p.TitleBar("框架同步", manifest.Project.Name, fmt.Sprintf("%s ──▶ %s", manifest.Forge.Version, targetTag.name))
+	}
 	if manifestPlan.hasChanges() {
-		printSyncManifestChanges(targetTag.name, manifest, manifestPlan)
+		printSyncManifestChanges(p, targetTag.name, manifest, manifestPlan)
 	}
 
 	if !opts.Yes {
-		confirmed, err := promptToSync(targetTag.name, manifest.Forge.Version, len(managedRules))
+		confirmed, err := promptToSync(p.Out, targetTag.name, manifest.Forge.Version, len(managedRules))
 		if err != nil {
 			return err
 		}
 		if !confirmed {
-			fmt.Println(utils.FormatStatus("INFO", "已取消同步。"))
+			p.Status(ui.StatusInfo, "已取消同步。")
 			return nil
 		}
 	}
 
-	stats, err := applyManagedSync(absRoot, stagingDir, managedRules, excludeRules)
+	stats, err := applyManagedSync(p, absRoot, stagingDir, managedRules, excludeRules)
 	if err != nil {
 		return err
 	}
@@ -308,10 +331,10 @@ func syncProject(manifest *config.Manifest, opts syncOptions) error {
 		return err
 	}
 
-	fmt.Println(utils.FormatStatus("OK", fmt.Sprintf(
+	p.Status(ui.StatusOK, fmt.Sprintf(
 		"已同步到 %s（更新 %d 个文件，未变更 %d 个，清理 %d 个旧文件，跳过 %d 个排除文件）",
-		targetTag.name, stats.updated, stats.unchanged, stats.removed, stats.skipped,
-	)))
+		p.Style.BrightGreen(targetTag.name), stats.updated, stats.unchanged, stats.removed, stats.skipped,
+	))
 	return nil
 }
 
@@ -399,17 +422,19 @@ func planUpstreamManifestSync(local *config.Manifest, stagingDir, targetTag, cli
 	return plan, nil
 }
 
-func printSyncManifestChanges(targetTag string, local *config.Manifest, plan upstreamManifestSyncPlan) {
-	fmt.Printf("目标版本 %s 将同步更新 %s 中的以下字段：\n", targetTag, config.ManifestFileName)
+func printSyncManifestChanges(p *ui.Printer, targetTag string, local *config.Manifest, plan upstreamManifestSyncPlan) {
+	p.Line(fmt.Sprintf("目标版本 %s 将同步更新 %s 中的以下字段：", p.Style.BrightCyan(targetTag), config.ManifestFileName))
+	var items []string
 	if plan.NextMinCLI != "" {
-		fmt.Printf("  - forge.min_cli：%s → %s\n", local.Forge.MinCLI, plan.NextMinCLI)
+		items = append(items, fmt.Sprintf("forge.min_cli：%s %s %s", local.Forge.MinCLI, p.Style.Dim("──▶"), p.Style.BrightYellow(plan.NextMinCLI)))
 	}
-	if len(plan.AddedManaged) > 0 {
-		fmt.Printf("  - sync.managed 新增：%s\n", strings.Join(plan.AddedManaged, "、"))
+	for _, added := range plan.AddedManaged {
+		items = append(items, p.DiffTag('+', "sync.managed："+added))
 	}
-	if len(plan.RemovedManaged) > 0 {
-		fmt.Printf("  - sync.managed 移除：%s\n", strings.Join(plan.RemovedManaged, "、"))
+	for _, removed := range plan.RemovedManaged {
+		items = append(items, p.DiffTag('-', "sync.managed："+removed))
 	}
+	p.TreeItems(items)
 }
 
 func resolveSyncTargetTag(tags []versionTag, requested string) (versionTag, error) {
@@ -540,7 +565,7 @@ type syncStats struct {
 }
 
 // applyManagedSync 严格在 absDstRoot 范围内按 managed/exclude 规则镜像同步上游文件。
-func applyManagedSync(absDstRoot, absSrcRoot string, managed, exclude []syncrules.Rule) (syncStats, error) {
+func applyManagedSync(p *ui.Printer, absDstRoot, absSrcRoot string, managed, exclude []syncrules.Rule) (syncStats, error) {
 	var stats syncStats
 
 	// 1. 扫描上游目标版本的所有普通文件（跳过 .git 与符号链接），并记录每条显式规则是否命中。
@@ -614,7 +639,7 @@ func applyManagedSync(absDstRoot, absSrcRoot string, managed, exclude []syncrule
 
 	sort.Strings(skippedList)
 	for _, skipped := range skippedList {
-		fmt.Println(utils.FormatStatus("INFO", "跳过排除路径: "+skipped))
+		p.Status(ui.StatusSkip, "跳过排除路径："+skipped)
 	}
 
 	// 2. 扫描本地项目目录中命中 managed 且未命中 exclude 的文件，清理上游已删除的旧文件。

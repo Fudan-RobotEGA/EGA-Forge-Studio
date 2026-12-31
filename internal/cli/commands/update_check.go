@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"egaforge/studio/internal/cli/ui"
 	"egaforge/studio/internal/cli/utils"
 	"egaforge/studio/internal/config"
 	"egaforge/studio/internal/update"
@@ -38,6 +39,8 @@ type UpdateCheckOptions struct {
 	Stderr      io.Writer
 	Now         func() time.Time
 	Spawn       func(args []string) error
+	// Animate 允许测试显式控制是否播放交互刷屏动画；为 nil 时根据 stderr 是否为彩色 TTY 自动判断。
+	Animate *bool
 }
 
 // NotifyAndRefreshUpdates 只读取已有缓存，过期后由后台进程刷新。
@@ -55,41 +58,108 @@ func NotifyAndRefreshUpdates(opts UpdateCheckOptions) {
 		stderr = os.Stderr
 	}
 	s := update.Read(file)
-	var notices []string
+	var plainNotices []string
+	var items []ui.UpdateNoticeItem
 	hasCLIUpdate := false
+	noticeCount := 0
+	cacheDirty := false
+
 	checkCLI := strings.TrimSpace(opts.CLIVersion) != "" && !strings.Contains(opts.CLIVersion, "-dev")
 	if cmp, ok := update.CompareSemver(opts.CLIVersion, s.CLI.Latest); checkCLI && ok && cmp < 0 {
 		hasCLIUpdate = true
-		notices = append(notices, utils.FormatStatus("INFO", fmt.Sprintf("EGA-CLI 有新版本 %s（当前 %s），可运行 ega update 更新。", s.CLI.Latest, opts.CLIVersion)))
+		s.CLI.Notices++
+		if s.CLI.FirstNotifiedAt == 0 {
+			s.CLI.FirstNotifiedAt = now.UnixMilli()
+		}
+		noticeCount = s.CLI.Notices
+		cacheDirty = true
+
+		var notes []string
+		if s.CLI.NotesFor == s.CLI.Latest {
+			notes = s.CLI.Notes
+		}
+		items = append(items, ui.UpdateNoticeItem{
+			Name:       "EGA-CLI",
+			Current:    opts.CLIVersion,
+			Latest:     s.CLI.Latest,
+			Command:    "ega update",
+			AltCommand: "仅更新 CLI：ega update --cli-only",
+			Notes:      notes,
+		})
+		plainNotices = append(plainNotices, utils.FormatStatus("INFO", fmt.Sprintf("EGA-CLI 有新版本 %s（当前 %s），可运行 ega update 更新。", s.CLI.Latest, opts.CLIVersion)))
 	}
+
 	var url string
 	if strings.TrimSpace(opts.ProjectRoot) != "" {
 		if m, err := config.LoadManifest(opts.ProjectRoot); err == nil && m.Project.Type != config.ProjectTypeForge {
 			url = m.UpstreamURL()
-			latest := s.Forge[url].Latest
-			if cmp, ok := update.CompareSemver(m.Forge.Version, latest); ok && cmp < 0 {
-				notices = append(notices, utils.FormatStatus("INFO", fmt.Sprintf("EGA-Forge 有新版本 %s（当前 %s），可运行 ega sync 更新（建议先提交或备份本地代码）。", latest, m.Forge.Version)))
+			entry := s.Forge[url]
+			if cmp, ok := update.CompareSemver(m.Forge.Version, entry.Latest); ok && cmp < 0 {
+				entry.Notices++
+				if entry.FirstNotifiedAt == 0 {
+					entry.FirstNotifiedAt = now.UnixMilli()
+				}
+				if s.Forge == nil {
+					s.Forge = make(map[string]update.Entry)
+				}
+				s.Forge[url] = entry
+				if noticeCount == 0 {
+					noticeCount = entry.Notices
+				}
+				cacheDirty = true
+
+				items = append(items, ui.UpdateNoticeItem{
+					Name:       "EGA-Forge",
+					Current:    m.Forge.Version,
+					Latest:     entry.Latest,
+					Command:    "ega sync",
+					AltCommand: "建议先提交或备份本地代码",
+				})
+				plainNotices = append(plainNotices, utils.FormatStatus("INFO", fmt.Sprintf("EGA-Forge 有新版本 %s（当前 %s），可运行 ega sync 更新（建议先提交或备份本地代码）。", entry.Latest, m.Forge.Version)))
 			}
 		}
 	}
-	if len(notices) > 0 {
-		banner := bannerEGASync
-		if hasCLIUpdate {
-			banner = bannerEGAUpdate
+
+	if len(items) > 0 {
+		animate := ui.WriterIsTTY(stderr) && ui.ColorEnabled(stderr)
+		if opts.Animate != nil {
+			animate = *opts.Animate
 		}
-		fmt.Fprintln(stderr)
-		fmt.Fprintln(stderr, banner)
-		fmt.Fprintln(stderr)
-		for _, line := range notices {
-			fmt.Fprintln(stderr, line)
+		if animate {
+			ui.PlayUpdateFlood(ui.FloodOptions{
+				Out:     stderr,
+				Primary: items[0],
+				Extra:   items[1:],
+				Notices: noticeCount,
+				Mode:    ui.FloodModeAuto,
+				ANSI:    true,
+			})
+		} else {
+			banner := bannerEGASync
+			if hasCLIUpdate {
+				banner = bannerEGAUpdate
+			}
+			_, _ = fmt.Fprintln(stderr)
+			_, _ = fmt.Fprintln(stderr, banner)
+			_, _ = fmt.Fprintln(stderr)
+			for _, line := range plainNotices {
+				_, _ = fmt.Fprintln(stderr, line)
+			}
 		}
 	}
+
 	needCLI := checkCLI && s.CLI.NeedsRefresh(now)
 	needForge := url != "" && s.Forge[url].NeedsRefresh(now)
 	if !needCLI && !needForge {
+		if cacheDirty {
+			update.Write(file, s)
+		}
 		return
 	}
 	if s.SpawnedAt > 0 && now.Sub(time.UnixMilli(s.SpawnedAt)) < time.Minute {
+		if cacheDirty {
+			update.Write(file, s)
+		}
 		return
 	}
 	s.SpawnedAt = now.UnixMilli()

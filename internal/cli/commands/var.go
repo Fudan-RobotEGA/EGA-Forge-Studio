@@ -8,6 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"egaforge/studio/internal/cli/ui"
 	"egaforge/studio/internal/cli/utils"
 	"egaforge/studio/internal/config"
 	"egaforge/studio/internal/protocol"
@@ -32,38 +33,61 @@ func newVarListCommand(settings *utils.Options) *cobra.Command {
 	return &cobra.Command{
 		Use:   "list",
 		Short: "列出配置的变量及其名称、ID、类型和权限",
-		RunE: func(_ *cobra.Command, _ []string) error {
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			format, err := ui.ParseFormat(settings.Format, "ega var list", ui.FormatHuman, ui.FormatJSON, ui.FormatJSONL)
+			if err != nil {
+				return err
+			}
 			cfg, err := resolveConfig(settings, settings.Target)
 			if err != nil {
 				return err
 			}
 			entries := cfg.VariableEntries()
-			if len(entries) == 0 {
-				fmt.Println(utils.FormatStatus("INFO", "没有配置变量"))
+			switch format {
+			case ui.FormatJSON:
+				return ui.WriteJSON(cmd.OutOrStdout(), entries)
+			case ui.FormatJSONL:
+				return ui.WriteJSONL(cmd.OutOrStdout(), entries)
+			default:
+				p := ui.New(cmd)
+				if len(entries) == 0 {
+					p.Status(ui.StatusInfo, fmt.Sprintf("目标 %s 当前没有配置变量", cfg.Target))
+					return nil
+				}
+				rows := make([][]string, 0, len(entries))
+				for _, entry := range entries {
+					units := p.Style.Dim("—")
+					if entry.HasUnits {
+						units = entry.Units
+					}
+					access := entry.Access
+					if access == "read_only" {
+						access = p.Style.Dim(access)
+					} else if access != "" {
+						access = p.Style.Green(access)
+					}
+					rows = append(rows, []string{
+						p.Style.Bold(entry.Name),
+						p.Style.Cyan(fmt.Sprintf("0x%02X", entry.ID)),
+						entry.Type,
+						access,
+						units,
+					})
+				}
+				p.Table([]string{"名称", "ID", "类型", "权限", "单位"}, rows, ui.TableOptions{})
+				var notes []string
+				for _, entry := range entries {
+					if entry.HasDescription {
+						notes = append(notes, p.Style.Bold(entry.Name)+p.Style.Dim("：")+entry.Description)
+					}
+				}
+				if len(notes) > 0 {
+					p.Blank()
+					p.TreeItems(notes)
+				}
 				return nil
 			}
-			rows := make([][]string, 0, len(entries))
-			for _, entry := range entries {
-				units := "—"
-				if entry.HasUnits {
-					units = entry.Units
-				}
-				rows = append(rows, []string{
-					entry.Name,
-					fmt.Sprintf("0x%02X", entry.ID),
-					entry.Type,
-					entry.Access,
-					units,
-				})
-			}
-			output := utils.FormatTable([]string{"名称", "ID", "类型", "权限", "单位"}, rows)
-			for _, entry := range entries {
-				if entry.HasDescription {
-					output += "\n  " + entry.Name + ": " + entry.Description
-				}
-			}
-			fmt.Println(output)
-			return nil
 		},
 	}
 }
@@ -83,6 +107,10 @@ func newVarReadCommand(settings *utils.Options) *cobra.Command {
 }
 
 func runVarRead(settings *utils.Options, command *cobra.Command, flags *utils.ConnectionFlags, rawID string) error {
+	format, err := ui.ParseFormat(settings.Format, "ega var read", ui.FormatHuman, ui.FormatJSON)
+	if err != nil {
+		return err
+	}
 	cfg, err := resolveConfig(settings, settings.Target)
 	if err != nil {
 		return err
@@ -136,9 +164,12 @@ func runVarRead(settings *utils.Options, command *cobra.Command, flags *utils.Co
 			detail = "；期间收到消息 ID: " + strings.Join(ids, ", ")
 		}
 		after := link.Stats()
-		return fmt.Errorf("未收到变量回复%s；串口原始字节 +%d，解析错误 +%d，发送耗时 %d ms",
-			detail, after.ReceivedBytes-before.ReceivedBytes, after.ParserErrors-before.ParserErrors,
-			after.LastSend.Milliseconds())
+		return ui.NewError(
+			fmt.Sprintf("未收到变量回复%s；串口原始字节 +%d，解析错误 +%d，发送耗时 %d ms",
+				detail, after.ReceivedBytes-before.ReceivedBytes, after.ParserErrors-before.ParserErrors,
+				after.LastSend.Milliseconds()),
+			"请确认设备已上电且固件启用了 VarTable 调试服务",
+		)
 	}
 
 	decoded, err := protocol.DecodeVarReply(*matched, replyID)
@@ -154,13 +185,31 @@ func runVarRead(settings *utils.Options, command *cobra.Command, flags *utils.Co
 			typeName = entry.Type
 		}
 	}
-	status := "OK"
-	if decoded.Status != 0 {
-		status = "ERROR"
+	valText := formatVarValue(decoded.Value)
+	if format == ui.FormatJSON {
+		return ui.WriteJSON(command.OutOrStdout(), struct {
+			Name   string `json:"name"`
+			ID     string `json:"id"`
+			Type   string `json:"type"`
+			Value  any    `json:"value"`
+			Status uint8  `json:"status"`
+			TimeUS uint64 `json:"timeUs"`
+		}{name, utils.FormatID(variableID), typeName, decoded.Value, decoded.Status, matched.TimeUS})
 	}
-	fmt.Println(utils.FormatStatus(status, fmt.Sprintf("Variable: %s  [ID %s]  TYPE:%s  VALUE:%s  STATUS:%d  TIME:%s",
-		name, utils.FormatID(variableID), typeName, formatVarValue(decoded.Value), decoded.Status,
-		utils.FormatDeviceTime(matched.TimeUS))))
+
+	p := ui.New(command)
+	st := ui.StatusOK
+	if decoded.Status != 0 {
+		st = ui.StatusError
+	}
+	p.Status(st, fmt.Sprintf("变量 %s（%s）= %s  %s  状态 %d  %s",
+		p.Style.Bold(name),
+		p.Style.Cyan(utils.FormatID(variableID)),
+		p.Style.BrightGreen(valText),
+		p.Style.Dim(typeName),
+		decoded.Status,
+		p.Style.Dim(utils.FormatDeviceTime(matched.TimeUS)),
+	))
 	return nil
 }
 
@@ -173,14 +222,22 @@ func formatVarValue(value any) string {
 			return "true"
 		}
 		return "false"
+	case int8:
+		return strconv.FormatInt(int64(typed), 10)
+	case int16:
+		return strconv.FormatInt(int64(typed), 10)
 	case int32:
 		return strconv.FormatInt(int64(typed), 10)
+	case uint8:
+		return strconv.FormatUint(uint64(typed), 10)
+	case uint16:
+		return strconv.FormatUint(uint64(typed), 10)
 	case uint32:
 		return strconv.FormatUint(uint64(typed), 10)
 	case float32:
 		return strconv.FormatFloat(float64(typed), 'f', -1, 32)
 	default:
-		return fmt.Sprint(typed)
+		return fmt.Sprint(value)
 	}
 }
 
@@ -199,6 +256,10 @@ func newVarWriteCommand(settings *utils.Options) *cobra.Command {
 }
 
 func runVarWrite(settings *utils.Options, command *cobra.Command, flags *utils.ConnectionFlags, rawID, rawType, rawValue string) error {
+	format, err := ui.ParseFormat(settings.Format, "ega var write", ui.FormatHuman, ui.FormatJSON)
+	if err != nil {
+		return err
+	}
 	cfg, err := resolveConfig(settings, settings.Target)
 	if err != nil {
 		return err
@@ -230,7 +291,7 @@ func runVarWrite(settings *utils.Options, command *cobra.Command, flags *utils.C
 	}
 	value, err := utils.ParseVariableValue(variableType, rawValue)
 	if err != nil {
-		return fmt.Errorf("变量值无法解析为 %s: %s", rawType, rawValue)
+		return fmt.Errorf("变量值无法解析为 %s：%s", rawType, rawValue)
 	}
 	frame, err := protocol.BuildVarWrite(variableID, variableType, value, requestID)
 	if err != nil {
@@ -248,9 +309,18 @@ func runVarWrite(settings *utils.Options, command *cobra.Command, flags *utils.C
 	if configured {
 		name = entry.Name
 	}
-	fmt.Println(utils.FormatStatus("OK", fmt.Sprintf("Var write %s [ID %s] TYPE:%s VALUE:%s",
-		name, utils.FormatID(variableID), rawType, rawValue)))
-	fmt.Println("说明：写入仅对当前运行有效；固件协议没有写入确认，可用 var read 回读。")
+	if format == ui.FormatJSON {
+		return ui.WriteJSON(command.OutOrStdout(), struct {
+			Name  string `json:"name"`
+			ID    string `json:"id"`
+			Type  string `json:"type"`
+			Value any    `json:"value"`
+		}{name, utils.FormatID(variableID), rawType, value})
+	}
+	p := ui.New(command)
+	p.Status(ui.StatusOK, fmt.Sprintf("已写入变量 %s（%s）= %s（%s）",
+		p.Style.Bold(name), p.Style.Cyan(utils.FormatID(variableID)), p.Style.BrightGreen(rawValue), rawType))
+	p.Note(fmt.Sprintf("说明：写入仅对当前运行有效；固件不返回写入确认，可运行 ega var read %s 回读。", utils.FormatID(variableID)))
 	return nil
 }
 
@@ -258,7 +328,12 @@ func newVarCheckCommand(settings *utils.Options) *cobra.Command {
 	return &cobra.Command{
 		Use:   "check",
 		Short: "检查变量 ID、类型和配置约束",
-		RunE: func(_ *cobra.Command, _ []string) error {
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			format, err := ui.ParseFormat(settings.Format, "ega var check", ui.FormatHuman, ui.FormatJSON)
+			if err != nil {
+				return err
+			}
 			cfg, err := resolveConfig(settings, settings.Target)
 			if err != nil {
 				return err
@@ -267,18 +342,32 @@ func newVarCheckCommand(settings *utils.Options) *cobra.Command {
 			problems := make([]string, 0, 4)
 			for _, problem := range config.Validate(cfg) {
 				if problem.Path == "variables" || strings.HasPrefix(problem.Path, "variables.") {
-					problems = append(problems, problem.Path+": "+problem.Message)
+					problems = append(problems, problem.Path+"："+problem.Message)
 				}
 			}
-			if len(problems) == 0 {
-				fmt.Println(utils.FormatStatus("OK", "变量配置有效，共 "+strconv.Itoa(len(entries))+" 项"))
+			if format == ui.FormatJSON {
+				if err := ui.WriteJSON(cmd.OutOrStdout(), struct {
+					Target   string   `json:"target"`
+					Count    int      `json:"count"`
+					Valid    bool     `json:"valid"`
+					Problems []string `json:"problems"`
+				}{cfg.Target, len(entries), len(problems) == 0, problems}); err != nil {
+					return err
+				}
+				if len(problems) > 0 {
+					return ui.NewError("变量表检查失败", "")
+				}
 				return nil
 			}
-			fmt.Println(utils.FormatStatus("ERROR", "变量配置有 "+strconv.Itoa(len(problems))+" 个问题"))
-			for _, problem := range problems {
-				fmt.Println("  " + problem)
+
+			p := ui.New(cmd)
+			if len(problems) == 0 {
+				p.Status(ui.StatusOK, fmt.Sprintf("变量配置有效，共 %d 项", len(entries)))
+				return nil
 			}
-			return errors.New("变量表检查失败")
+			p.Status(ui.StatusError, fmt.Sprintf("变量配置发现 %d 个问题", len(problems)))
+			p.TreeItems(problems)
+			return ui.NewError("变量表检查失败", "")
 		},
 	}
 }

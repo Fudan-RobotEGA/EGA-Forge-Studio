@@ -11,6 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"egaforge/studio/internal/cli/ui"
 	"egaforge/studio/internal/cli/utils"
 	"egaforge/studio/internal/config"
 	"egaforge/studio/internal/doctor"
@@ -38,6 +39,9 @@ func NewMigrateCommand(settings *utils.Options) *cobra.Command {
 			"  ega migrate --build",
 		}, "\n"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if _, err := ui.ParseFormat(settings.Format, "ega migrate", ui.FormatHuman); err != nil {
+				return err
+			}
 			return runMigrate(cmd.OutOrStdout(), settings, migrateCommandOptions{
 				DryRun:        dryRun,
 				TargetVersion: targetVersion,
@@ -96,15 +100,18 @@ func runMigrate(out io.Writer, settings *utils.Options, opts migrateCommandOptio
 		}
 	}
 
+	p := ui.NewWithWriters(out, out)
 	url := strings.TrimSpace(opts.UpstreamURL)
 	if url == "" {
 		url = config.DefaultUpstream
 	}
-	_, _ = fmt.Fprintln(out, utils.FormatStatus("INFO", fmt.Sprintf("正在查询上游 EGA-Forge 稳定版本（%s）...", url)))
+	tagSpinner := p.StartSpinner(fmt.Sprintf("正在查询上游 EGA-Forge 稳定版本（%s）...", url))
 	tags, err := listStableTagsWithin(root, url, updateGitTimeout)
 	if err != nil {
+		tagSpinner.Stop(ui.StatusError, "查询上游版本失败")
 		return err
 	}
+	tagSpinner.Stop("", "")
 	if len(tags) == 0 {
 		return fmt.Errorf("上游仓库 %s 没有可用的稳定版本标签。", url)
 	}
@@ -117,11 +124,13 @@ func runMigrate(out io.Writer, settings *utils.Options, opts migrateCommandOptio
 		return fmt.Errorf("迁移目标版本 %s 过旧，必须 >= v0.5.0（包含 egaproject.toml 新版结构）。", targetTag.name)
 	}
 
-	_, _ = fmt.Fprintln(out, utils.FormatStatus("INFO", fmt.Sprintf("正在拉取目标版本 %s 以生成迁移计划...", targetTag.name)))
+	pullSpinner := p.StartSpinner(fmt.Sprintf("正在拉取目标版本 %s 以生成迁移计划...", targetTag.name))
 	stagingDir, err := fetchUpstreamTagToTemp(url, targetTag.name)
 	if err != nil {
+		pullSpinner.Stop(ui.StatusError, "拉取目标版本失败")
 		return err
 	}
+	pullSpinner.Stop("", "")
 	defer func() { _ = os.RemoveAll(stagingDir) }()
 
 	plan, err := migrate.BuildPlan(root, targetTag.name, stagingDir)
@@ -131,17 +140,19 @@ func runMigrate(out io.Writer, settings *utils.Options, opts migrateCommandOptio
 	printMigratePlan(out, plan)
 
 	if opts.DryRun {
-		_, _ = fmt.Fprintf(out, "\n%s\n", utils.FormatStatus("INFO", "以上为迁移预览（--dry-run），未修改任何文件。确认无误后去掉 --dry-run 执行迁移。"))
+		p.Blank()
+		p.Status(ui.StatusInfo, "以上为迁移预览（--dry-run），未修改任何文件。")
+		p.Hint("确认无误后去掉 --dry-run 执行迁移")
 		return nil
 	}
 
 	if !opts.Yes {
-		confirmed, confirmErr := promptToMigrate(plan)
+		confirmed, confirmErr := promptToMigrate(out, plan)
 		if confirmErr != nil {
 			return confirmErr
 		}
 		if !confirmed {
-			_, _ = fmt.Fprintln(out, utils.FormatStatus("INFO", "已取消迁移。"))
+			p.Status(ui.StatusInfo, "已取消迁移。")
 			return nil
 		}
 	}
@@ -154,7 +165,7 @@ func runMigrate(out io.Writer, settings *utils.Options, opts migrateCommandOptio
 	result, err := migrate.Apply(plan, stagingDir)
 	if err != nil {
 		if backupTag != "" {
-			return fmt.Errorf("迁移失败：%w\n如需回滚到迁移前状态，请运行：git reset --hard %s", err, backupTag)
+			return ui.NewError(fmt.Sprintf("迁移失败：%v", err), "如需回滚到迁移前状态，请运行：git reset --hard "+backupTag)
 		}
 		return fmt.Errorf("迁移失败：%w", err)
 	}
@@ -163,20 +174,21 @@ func runMigrate(out io.Writer, settings *utils.Options, opts migrateCommandOptio
 		update.Record("", url, tags[len(tags)-1].name)
 	}
 
-	_, _ = fmt.Fprintln(out)
-	_, _ = fmt.Fprintln(out, utils.FormatStatus("OK", fmt.Sprintf(
+	p.Blank()
+	p.Status(ui.StatusOK, fmt.Sprintf(
 		"迁移完成到 %s（清理 %d 项旧路径，更新 %d 个框架文件，未变更 %d 个，改写 %d 个源码文件中的旧 #include）",
-		targetTag.name, result.RemovedCount, result.SyncedUpdated, result.SyncedUnchanged, result.RewrittenFiles,
-	)))
+		p.Style.BrightGreen(targetTag.name), result.RemovedCount, result.SyncedUpdated, result.SyncedUnchanged, result.RewrittenFiles,
+	))
 	if backupTag != "" {
-		_, _ = fmt.Fprintf(out, "  回滚点：git reset --hard %s\n", backupTag)
+		p.Hint("回滚点：git reset --hard " + backupTag)
 	}
 	if result.GenerateWarning != "" {
-		_, _ = fmt.Fprintln(out, utils.FormatStatus("WARN", result.GenerateWarning))
+		p.Status(ui.StatusWarn, result.GenerateWarning)
 	}
 
 	// 自动运行离线工程诊断，验证迁移结果。
-	_, _ = fmt.Fprintf(out, "\n%s\n", utils.FormatStatus("INFO", "正在运行工程诊断验证迁移结果..."))
+	p.Blank()
+	p.Status(ui.StatusInfo, "正在运行工程诊断验证迁移结果...")
 	cliVersion := ""
 	if settings != nil {
 		cliVersion = settings.CLIVersion
@@ -192,7 +204,8 @@ func runMigrate(out io.Writer, settings *utils.Options, opts migrateCommandOptio
 	printDoctorHumanReport(out, docReport, false, false)
 
 	if opts.Build {
-		_, _ = fmt.Fprintf(out, "\n%s\n", utils.FormatStatus("INFO", fmt.Sprintf("正在验证默认目标 %s 编译...", plan.DefaultTarget)))
+		p.Blank()
+		p.Status(ui.StatusInfo, fmt.Sprintf("正在验证默认目标 %s 编译...", plan.DefaultTarget))
 		if err := buildMigratedDefaultTarget(plan.Root, plan.DefaultTarget, cliVersion); err != nil {
 			return fmt.Errorf("迁移已完成，但默认目标 %s 编译验证失败：%w", plan.DefaultTarget, err)
 		}
@@ -235,52 +248,66 @@ func resolveLegacyProjectRoot(settings *utils.Options) (string, error) {
 }
 
 func printMigratePlan(out io.Writer, plan *migrate.Plan) {
-	_, _ = fmt.Fprintln(out, "\nEGA Migrate 迁移计划")
-	_, _ = fmt.Fprintln(out, doctorSeparator)
-	_, _ = fmt.Fprintf(out, "工程路径：%s\n", plan.Root)
+	p := ui.NewWithWriters(out, out)
 	from := plan.LegacyVersion
 	if from == "" {
 		from = "未知旧版本"
 	}
-	_, _ = fmt.Fprintf(out, "版本变更：%s → %s\n", from, plan.TargetVersion)
-	_, _ = fmt.Fprintf(out, "项目名称：%s (robot)\n", plan.ProjectName)
+	p.Blank()
+	p.TitleBar("EGA Migrate 迁移计划", plan.ProjectName+" (robot)", fmt.Sprintf("%s ──▶ %s", from, plan.TargetVersion))
+	p.KV([][2]string{
+		{"工程路径", plan.Root},
+		{"版本变更", fmt.Sprintf("%s %s %s", from, p.Style.Dim("──▶"), p.Style.BrightGreen(plan.TargetVersion))},
+		{"项目名称", fmt.Sprintf("%s (robot)", plan.ProjectName)},
+	})
 
-	_, _ = fmt.Fprintf(out, "\n1. 将生成 %s（默认目标：%s）\n", config.ManifestFileName, plan.DefaultTarget)
+	p.Section(fmt.Sprintf("1. 将生成 %s（默认目标：%s）", config.ManifestFileName, plan.DefaultTarget))
+	targetItems := make([]string, 0, len(plan.Targets))
 	for _, t := range plan.Targets {
 		presetInfo := t.Preset
 		if t.DebugPreset != "" {
 			presetInfo += " / " + t.DebugPreset
 		}
-		_, _ = fmt.Fprintf(out, "   - %s：%s → %s（预设：%s）\n", t.Name, t.Config, t.GeneratedDir, presetInfo)
+		targetItems = append(targetItems, fmt.Sprintf("%s：%s %s %s（预设：%s）",
+			p.Style.Bold(t.Name), t.Config, p.Style.Dim("→"), t.GeneratedDir, presetInfo))
 	}
+	p.TreeItems(targetItems)
 
-	_, _ = fmt.Fprintln(out, "\n2. 将清理的旧版框架路径")
+	p.Section("2. 将清理的旧版框架路径")
 	if len(plan.RemovePaths) == 0 {
-		_, _ = fmt.Fprintln(out, "   （无）")
+		p.Note("（无）")
 	} else {
+		rem := make([]string, 0, len(plan.RemovePaths))
 		for _, item := range plan.RemovePaths {
-			_, _ = fmt.Fprintf(out, "   - %s\n", item)
+			rem = append(rem, p.DiffTag('-', item))
 		}
+		p.TreeItems(rem)
 	}
 
-	_, _ = fmt.Fprintln(out, "\n3. 将同步的新版框架路径（直接覆盖，不触碰 app/、config/targets/、config/fsm/）")
+	p.Section("3. 将同步的新版框架路径（直接覆盖，不触碰 app/、config/targets/、config/fsm/）")
+	managed := make([]string, 0, len(plan.ManagedPaths))
 	for _, item := range plan.ManagedPaths {
-		_, _ = fmt.Fprintf(out, "   - %s\n", item)
+		managed = append(managed, p.DiffTag('+', item))
 	}
+	p.TreeItems(managed)
 
-	_, _ = fmt.Fprintln(out, "\n4. 业务源码中将精确改写的 #include（仅限 _ega/ → _egadapter/）")
+	p.Section("4. 业务源码中将精确改写的 #include（仅限 _ega/ → _egadapter/）")
 	if len(plan.IncludeRewrites) == 0 {
-		_, _ = fmt.Fprintln(out, "   （未发现需要改写的 #include）")
+		p.Note("（未发现需要改写的 #include）")
 	} else {
+		rewrites := make([]string, 0, len(plan.IncludeRewrites))
 		for _, rw := range plan.IncludeRewrites {
-			_, _ = fmt.Fprintf(out, "   - %s:%d  %s  →  %s\n", rw.Path, rw.Line, rw.Before, rw.After)
+			rewrites = append(rewrites, fmt.Sprintf("%s:%d  %s  %s  %s",
+				p.Style.Cyan(rw.Path), rw.Line, p.Style.Dim(rw.Before), p.Style.Dim("→"), p.Style.BrightGreen(rw.After)))
 		}
+		p.TreeItems(rewrites)
 	}
-	_, _ = fmt.Fprintln(out, doctorSeparator)
+	p.Divider()
 }
 
-func promptToMigrate(plan *migrate.Plan) (bool, error) {
+func promptToMigrate(out io.Writer, plan *migrate.Plan) (bool, error) {
 	return confirmAction(
+		out,
 		fmt.Sprintf("确认按上述计划将工程迁移到 %s？[y/N] ", plan.TargetVersion),
 		"非交互终端请使用 `ega migrate --yes` 确认迁移。",
 	)
@@ -309,19 +336,20 @@ func gitDirtyFiles(root string) ([]string, error) {
 }
 
 func createMigrateBackupTag(root string, out io.Writer) string {
+	p := ui.NewWithWriters(out, out)
 	// 确认至少存在一个 HEAD 提交
 	head, err := gitCapture(root, updateGitTimeout, nil, "rev-parse", "--verify", "HEAD")
 	if err != nil || head.code != 0 {
-		_, _ = fmt.Fprintln(out, utils.FormatStatus("WARN", "当前 Git 仓库尚无提交记录，跳过自动创建回滚标签。"))
+		p.Status(ui.StatusWarn, "当前 Git 仓库尚无提交记录，跳过自动创建回滚标签。")
 		return ""
 	}
 	tag := "pre-migrate-" + time.Now().Format("20060102-150405")
 	res, err := gitCapture(root, updateGitTimeout, nil, "tag", tag)
 	if err != nil || res.code != 0 {
-		_, _ = fmt.Fprintln(out, utils.FormatStatus("WARN", "未能创建自动回滚标签，请确认已手动备份代码。"))
+		p.Status(ui.StatusWarn, "未能创建自动回滚标签，请确认已手动备份代码。")
 		return ""
 	}
-	_, _ = fmt.Fprintln(out, utils.FormatStatus("OK", "已创建本地回滚标签："+tag))
+	p.Status(ui.StatusOK, "已创建本地回滚标签："+p.Style.BrightCyan(tag))
 	return tag
 }
 
