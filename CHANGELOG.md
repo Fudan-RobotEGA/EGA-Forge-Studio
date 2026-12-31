@@ -2,6 +2,14 @@
 
 本文件记录 EGA-Forge Studio（`EGA-CLI` 与 `EGA-Studio`）的独立发布变更。
 
+## 0.8.3
+
+- 全量升级 EGA-CLI 终端输出与视觉体验：建立统一的无框仪表盘渲染层（`internal/cli/ui`），在交互式终端提供渐变徽标、`▎` 顶栏、细分隔线、树形明细、CJK 与 ANSI 感知对齐表格与超宽截断，支持 Windows 原生 VT 色彩、`NO_COLOR`、`FORCE_COLOR`、`TERM=dumb` 与非 TTY 纯文本自动降级，全命令统一使用注入输出流并补充结构化错误与行动提示。
+- 各命令专属交互反馈：`ega doctor` 新增顶部健康度总览进度条；`ega firmware build/flash/deploy` 支持 Ninja 实时编译进度条、构建后 Flash/RAM 占用率进度条与烧录完成提示音；`ega debug monitor` 新增遥测实时帧率与迷你波形火花条及退出会话统计；`ega config show` 折叠展示状态机流转箭头图，`generate` 与 `override-check` 采用彩色差分样式；`ega update` 支持实时下载进度条（百分比、已下载大小与速率）；`init` / `sync` / `migrate` / `skill` 联网阶段增加旋转 Spinner 与耗时反馈。
+- 升级更新提醒动画：将 `egaflood` 正式接入后台版本提醒体系，支持真实 Release 变更日志抓取与按版本累计提醒次数；首次检测到新版本及之后每逢第 5 次播放完整动画（10 选 1 随机开场、递进刷屏、无框铺展变更日志与绿闪响铃），其余次数采用极速播报；`Ctrl+C` 即时恢复光标，非 TTY 或非 `human` 格式下自动静音。
+- 统一 `--format` 输出契约：补齐 `version`、`config`、`var`、`debug monitor/send`、`update --check` 的 `json`/`jsonl` 输出与 `stderr` 结构化错误 JSON，不支持的格式显式拦截报错。
+- 同步 `references/EGA-Forge` 至 v0.7.3。
+
 ## 0.8.2
 
 - 配置与校验：修正 `decodeNode` 调用签名使工程可编译；`mergeMapping` 改为按 source 键序重建并保留已有键节点与注释；`ParseVarValue`/`encodeVarValue` 增加整数范围与浮点有限性校验；`debug.enabled` 必须为布尔值；自定义设备名须为可用 C++ 标识符，CAN 组至少配置一个非零接收 ID；生成目录保护扩展到 `app/custom` 与 `config/` 前缀；覆盖项文件路径统一使用 `CheckProjectPath`（拦截越界、`.git` 与符号链接）；`-dev` 开发版本跳过 `min_cli` 拦截；`findOverrideValue` 只在赋值号右侧匹配并避免命中标识符内的数字；`asNumber` 拒绝 NaN/Inf。
